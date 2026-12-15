@@ -78,7 +78,7 @@ gc struct BotParamsRow {
 
 fn exec_sql(pool: pg.Pool, sql: str, args: [pg.Arg], d: until) -> result[int, str] {
     let r: result[[TextRow], str] = zokor.query_all(pool, sql + " returning '' as val", args, d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     return ok(len(rows));
@@ -121,7 +121,7 @@ fn pg_get_summary(s: PostgresTreasuryStore, season_id: str) -> result[domain.Tre
             "(select to_char(n.starts_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') from seasons n " +
             "where n.status = 'SCHEDULED' order by n.starts_at limit 1) as next_season_at";
     let res: result[[SummaryRow], str] = zokor.query_all(s.pool, q, [pg.arg_text(season_id)], pg_deadline());
-    guard let rows = res else let e = err_of(res) {
+    guard let rows = res else |e| {
         return err(e);
     }
     if len(rows) != 1 || !rows[0].found {
@@ -169,7 +169,7 @@ fn pg_list_bots(s: PostgresTreasuryStore) -> result[[domain.BotOverview], str] {
             "order by b.created_at asc";
 
     let res: result[[BotOverviewRow], str] = zokor.query_all(s.pool, q, empty_args, pg_deadline());
-    guard let rows = res else let e = err_of(res) {
+    guard let rows = res else |e| {
         return err(e);
     }
 
@@ -198,7 +198,7 @@ fn pg_list_decisions(s: PostgresTreasuryStore, bot_id: str, market_id: str, limi
             "from bot_decisions where bot_id = $1::uuid and market_id = $2::uuid " +
             "order by at desc limit $3";
     let res: result[[DecisionRow], str] = zokor.query_all(s.pool, q, [pg.arg_text(bot_id), pg.arg_text(market_id), pg.arg_int(limit)], pg_deadline());
-    guard let rows = res else let e = err_of(res) {
+    guard let rows = res else |e| {
         return err(e);
     }
     let out: [domain.BotDecisionRecord] = [];
@@ -242,7 +242,7 @@ fn pg_save_decisions(s: PostgresTreasuryStore, records: [domain.BotDecisionRecor
             pg.arg_text(rec.status),
             pg.arg_text(act)
         ], pg_deadline());
-        guard let _n = res else let e = err_of(res) {
+        guard let _n = res else |e| {
             return err(e);
         }
     }
@@ -252,7 +252,7 @@ fn pg_save_decisions(s: PostgresTreasuryStore, records: [domain.BotDecisionRecor
 fn pg_set_status(s: PostgresTreasuryStore, bot_id: str, market_id: str, status: str, reason: str) -> result[bool, str] {
     let q = "update bot_markets set status = $1, status_reason = $2, updated_at = now() where bot_id = $3::uuid and market_id = $4::uuid";
     let res = exec_sql(s.pool, q, [pg.arg_text(status), pg.arg_text(reason), pg.arg_text(bot_id), pg.arg_text(market_id)], pg_deadline());
-    guard let n = res else let e = err_of(res) {
+    guard let n = res else |e| {
         return err(e);
     }
     if n == 0 {
@@ -265,13 +265,13 @@ gc struct PauseAllArg { paused: bool, reason: str }
 
 fn set_all_paused_tx(c: pg.Conn, arg: PauseAllArg) -> result[bool, str] {
     let updated = ledger_store.set_bots_paused(c, arg.paused, pg_deadline());
-    guard let _ok = updated else let e = err_of(updated) { return err(e); }
+    guard let _ok = updated else |e| { return err(e); }
     let from_status = "PAUSED_ALL";
     let to_status = "QUOTING";
     if arg.paused { from_status = "QUOTING"; to_status = "PAUSED_ALL"; }
     let r = pg.query(c, "update bot_markets set status = $1, status_reason = $2, updated_at = now() where status = $3",
         [pg.arg_text(to_status), pg.arg_text(arg.reason), pg.arg_text(from_status)], pg_deadline());
-    guard let _n = r else let e = err_of(r) { return err(e); }
+    guard let _n = r else |e| { return err(e); }
     return ok(true);
 }
 
@@ -283,7 +283,7 @@ fn pg_is_all_paused(s: PostgresTreasuryStore) -> result[bool, str] {
     let empty_args: [pg.Arg] = [];
     let q = "select bots_paused as val from trading_halt limit 1";
     let res: result[[BoolRow], str] = zokor.query_all(s.pool, q, empty_args, pg_deadline());
-    guard let rows = res else let e = err_of(res) {
+    guard let rows = res else |e| {
         return err(e);
     }
     if len(rows) > 0 {
@@ -313,7 +313,7 @@ fn pg_update_params(s: PostgresTreasuryStore, bot_id: str, market_id: str, p: do
         pg.arg_int(p.max_open_orders),
         pg.arg_text(op)
     ], pg_deadline());
-    guard let _n = res else let e = err_of(res) {
+    guard let _n = res else |e| {
         return err(e);
     }
     let u_q = "update bot_markets set params_version = $1, updated_at = now() where bot_id = $2::uuid and market_id = $3::uuid";
@@ -326,7 +326,7 @@ fn pg_get_params(s: PostgresTreasuryStore, bot_id: str, market_id: str) -> resul
     let q = "select base_spread_ticks, vol_ticks, skew_ticks, levels, base_size, max_net_shares, max_loss, season_max_drawdown, min_requote_ms, max_ops_per_sec, max_open_orders " +
             "from bot_params where bot_id = $1::uuid and market_id = $2::uuid order by version desc limit 1";
     let res: result[[BotParamsRow], str] = zokor.query_all(s.pool, q, [pg.arg_text(bot_id), pg.arg_text(market_id)], pg_deadline());
-    guard let rows = res else let e = err_of(res) {
+    guard let rows = res else |e| {
         return err(e);
     }
     if len(rows) == 0 {
@@ -371,14 +371,14 @@ fn request_topup_tx(c: pg.Conn, a: TopupArg) -> result[service.FundingRequest, s
         "select b.bot_id, b.market_id, b.season_id, $3, $4, $5::uuid from bot_markets b " +
         "where b.bot_id = $1::uuid and b.market_id = $2::uuid returning id::text as id, season_id::text as season_id",
         [pg.arg_text(a.bot), pg.arg_text(a.market), pg.arg_int(a.amount), pg.arg_text(a.reason), pg.arg_text(a.op)], pg_deadline());
-    guard let rows = ins else let e = err_of(ins) { return err(e); }
+    guard let rows = ins else |e| { return err(e); }
     if len(rows) != 1 { return err("NOT_FOUND"); }
     let id = rows[0].id;
     let hash = domain.topup_hash(id, a.bot, a.market, a.amount);
     let label = "Top up bot by " + to_str(a.amount) + " Sedis";
     if len(a.reason) > 0 { label = label + ": " + a.reason; }
     let req = approvals_store.request(c, "bot_topup", "bot_topup", id, hash, a.op, 1, 1, label, now_ms(), pg_deadline());
-    guard let approval_id = req else let e = err_of(req) { return err(e); }
+    guard let approval_id = req else |e| { return err(e); }
     return ok(service.FundingRequest { id: id, approval_ids: [approval_id] });
 }
 
@@ -400,7 +400,7 @@ fn request_budget_tx(c: pg.Conn, a: BudgetArg) -> result[service.FundingRequest,
         "insert into bot_season_budgets (season_id, cap, reason, requested_by) " +
         "select id, $2, $3, $4::uuid from seasons where id::text = $1 and status <> 'FINALIZED' returning id::text as val",
         [pg.arg_text(a.season), pg.arg_int(a.cap), pg.arg_text(a.reason), pg.arg_text(a.op)], pg_deadline());
-    guard let rows = ins else let e = err_of(ins) { return err(e); }
+    guard let rows = ins else |e| { return err(e); }
     if len(rows) != 1 { return err("SEASON_NOT_FOUND"); }
     let id = rows[0].val;
     let hash = domain.season_budget_hash(id, a.season, a.cap);
@@ -409,7 +409,7 @@ fn request_budget_tx(c: pg.Conn, a: BudgetArg) -> result[service.FundingRequest,
     let ids: [str] = [];
     for slot in [1, 2] {
         let req = approvals_store.request(c, "bot_season_budget", "bot_season_budget", id, hash, a.op, 1, slot, label, now_ms(), pg_deadline());
-        guard let approval_id = req else let e = err_of(req) { return err(e); }
+        guard let approval_id = req else |e| { return err(e); }
         push(ids, approval_id);
     }
     return ok(service.FundingRequest { id: id, approval_ids: ids });
@@ -454,7 +454,7 @@ fn close_topup(c: pg.Conn, id: str, status: str, why: str) -> result[str, str] {
     let r = pg.query(c,
         "update bot_topups set status = $2, status_reason = $3, decided_at = now() where id = $1::uuid and status = 'PENDING'",
         [pg.arg_text(id), pg.arg_text(status), pg.arg_text(why)], pg_deadline());
-    guard let _n = r else let e = err_of(r) { return err(e); }
+    guard let _n = r else |e| { return err(e); }
     return ok(status);
 }
 
@@ -469,17 +469,17 @@ fn apply_topup_tx(c: pg.Conn, a: ApplyArg) -> result[str, str] {
         "join approval_state st on st.approval_id = r.id " +
         "where t.id = $1::uuid and t.status = 'PENDING' and st.status = 'approved' for update of t",
         [pg.arg_text(a.id)], pg_deadline());
-    guard let rows = locked else let e = err_of(locked) { return err(e); }
+    guard let rows = locked else |e| { return err(e); }
     if len(rows) != 1 { return ok("SKIPPED"); }
     let t = rows[0];
     if !t.hash_ok { return close_topup(c, a.id, "REJECTED", "approval does not match the request"); }
     let lock_rows = pg.query(c, "select 1 from bot_markets where season_id = $1::uuid for update", [pg.arg_text(t.season_id)], pg_deadline());
-    guard let _l = lock_rows else let e = err_of(lock_rows) { return err(e); }
+    guard let _l = lock_rows else |e| { return err(e); }
     let cap_res: result[[CapRow], str] = zokor.conn_query_all(c,
         "select (select b.cap from bot_season_budgets b where b.season_id = $1::uuid and b.status = 'APPLIED' order by b.decided_at desc limit 1) as cap, " +
         "coalesce((select sum(allocated) from bot_markets where season_id = $1::uuid), 0)::bigint as allocated",
         [pg.arg_text(t.season_id)], pg_deadline());
-    guard let caps = cap_res else let e = err_of(cap_res) { return err(e); }
+    guard let caps = cap_res else |e| { return err(e); }
     guard let cap = caps[0].cap else {
         return close_topup(c, a.id, "REJECTED", "no approved bot budget for this season");
     }
@@ -487,13 +487,13 @@ fn apply_topup_tx(c: pg.Conn, a: ApplyArg) -> result[str, str] {
         return close_topup(c, a.id, "REJECTED", "would exceed the season bot budget of " + to_str(cap));
     }
     let posted = ledger_store.post_bot_funding(c, t.bot_id, t.season_id, t.market_id, a.id, t.amount, pg_deadline());
-    guard let _p = posted else let e = err_of(posted) { return err(e); }
+    guard let _p = posted else |e| { return err(e); }
     let raised = pg.query(c,
         "update bot_markets set allocated = allocated + $3, updated_at = now() where bot_id = $1::uuid and market_id = $2::uuid",
         [pg.arg_text(t.bot_id), pg.arg_text(t.market_id), pg.arg_int(t.amount)], pg_deadline());
-    guard let _r = raised else let e = err_of(raised) { return err(e); }
+    guard let _r = raised else |e| { return err(e); }
     let done = approvals_store.applied(c, t.approval_id, a.id, now_ms(), pg_deadline());
-    guard let _d = done else let e = err_of(done) { return err(e); }
+    guard let _d = done else |e| { return err(e); }
     return close_topup(c, a.id, "APPLIED", "");
 }
 
@@ -505,15 +505,15 @@ fn apply_budget_tx(c: pg.Conn, a: ApplyArg) -> result[str, str] {
         "and st.status = 'approved' and q.payload_hash = encode(sha256(convert_to('bot_season_budget|' || b.id::text || '|' || b.season_id::text || '|' || b.cap::text, 'UTF8')), 'hex')) >= 2 " +
         "returning b.id::text as val",
         [pg.arg_text(a.id)], pg_deadline());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) != 1 { return ok("SKIPPED"); }
     let reqs: result[[TextRow], str] = zokor.conn_query_all(c,
         "select id::text as val from approval_requests where kind = 'bot_season_budget' and subject_id = $1::uuid",
         [pg.arg_text(a.id)], pg_deadline());
-    guard let ids = reqs else let e = err_of(reqs) { return err(e); }
+    guard let ids = reqs else |e| { return err(e); }
     for q in ids {
         let done = approvals_store.applied(c, q.val, a.id, now_ms(), pg_deadline());
-        guard let _d = done else let e = err_of(done) { return err(e); }
+        guard let _d = done else |e| { return err(e); }
     }
     return ok("APPLIED");
 }
@@ -542,7 +542,7 @@ fn pg_apply_funding(s: PostgresTreasuryStore) -> result[service.FundingReport, s
         "from bot_season_budgets b join approval_requests q on q.kind = 'bot_season_budget' and q.subject_id = b.id " +
         "join approval_state st on st.approval_id = q.id where b.status = 'PENDING' group by b.id limit 50",
         none_args, pg_deadline());
-    guard let pending_budgets = budgets else let e = err_of(budgets) { return err(e); }
+    guard let pending_budgets = budgets else |e| { return err(e); }
     for b in pending_budgets {
         if b.refused > 0 || b.expired > 0 {
             let why = "an approver rejected it";
@@ -563,7 +563,7 @@ fn pg_apply_funding(s: PostgresTreasuryStore) -> result[service.FundingReport, s
         "where t.status = 'PENDING' and st.status <> 'pending' or (t.status = 'PENDING' and q.expires_at <= now()) " +
         "order by t.created_at limit 50",
         none_args, pg_deadline());
-    guard let pending_topups = topups else let e = err_of(topups) { return err(e); }
+    guard let pending_topups = topups else |e| { return err(e); }
     for t in pending_topups {
         if t.status == "approved" {
             tally(report, "topup", t.id, zokor.transaction(s.pool, ApplyArg { id: t.id }, apply_topup_tx, pg_deadline()));
@@ -588,11 +588,11 @@ gc struct BotArg {
 
 fn create_bot_tx(c: pg.Conn, a: BotArg) -> result[str, str] {
     let made = accounts_store.insert_bot_account(c, a.username, domain.house_group(), pg_deadline());
-    guard let bot_id = made else let e = err_of(made) { return err(e); }
+    guard let bot_id = made else |e| { return err(e); }
     let key = pg.query(c,
         "insert into bot_api_keys (bot_id, key_hash, key_prefix, label) values ($1::uuid, $2, $3, 'initial')",
         [pg.arg_text(bot_id), pg.arg_text(a.key_hash), pg.arg_text(a.key_prefix)], pg_deadline());
-    guard let _k = key else let e = err_of(key) { return err(e); }
+    guard let _k = key else |e| { return err(e); }
     return ok(bot_id);
 }
 
@@ -612,15 +612,15 @@ fn issue_key_tx(c: pg.Conn, a: KeyArg) -> result[bool, str] {
     let bot: result[[TextRow], str] = zokor.conn_query_all(c,
         "select id::text as val from accounts where id = $1::uuid and kind = 'BOT' for update",
         [pg.arg_text(a.bot)], pg_deadline());
-    guard let found = bot else let e = err_of(bot) { return err(e); }
+    guard let found = bot else |e| { return err(e); }
     if len(found) != 1 { return err("NOT_FOUND"); }
     let revoke = pg.query(c, "update bot_api_keys set revoked_at = now() where bot_id = $1::uuid and revoked_at is null",
         [pg.arg_text(a.bot)], pg_deadline());
-    guard let _r = revoke else let e = err_of(revoke) { return err(e); }
+    guard let _r = revoke else |e| { return err(e); }
     let key = pg.query(c,
         "insert into bot_api_keys (bot_id, key_hash, key_prefix, label) values ($1::uuid, $2, $3, 'rotated')",
         [pg.arg_text(a.bot), pg.arg_text(a.key_hash), pg.arg_text(a.key_prefix)], pg_deadline());
-    guard let _k = key else let e = err_of(key) { return err(e); }
+    guard let _k = key else |e| { return err(e); }
     return ok(true);
 }
 
@@ -636,12 +636,12 @@ fn pg_assign_bot(s: PostgresTreasuryStore, bot: str, market: str) -> result[bool
         "and m.id = $2::uuid and m.season_id is not null and m.status in ('APPROVED','FUNDING','OPEN','SUSPENDED') " +
         "on conflict (bot_id, market_id) do nothing returning bot_id::text as val",
         [pg.arg_text(bot), pg.arg_text(market)], pg_deadline());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) != 1 {
         let exists: result[[TextRow], str] = zokor.query_all(s.pool,
             "select bot_id::text as val from bot_markets where bot_id = $1::uuid and market_id = $2::uuid",
             [pg.arg_text(bot), pg.arg_text(market)], pg_deadline());
-        guard let ex = exists else let e = err_of(exists) { return err(e); }
+        guard let ex = exists else |e| { return err(e); }
         if len(ex) == 1 { return ok(false); }
         return err("NOT_FOUND");
     }
@@ -669,7 +669,7 @@ fn pg_record_heartbeat(s: PostgresTreasuryStore, p: domain.HeartbeatPayload) -> 
     let res: result[[HeartbeatRow], str] = zokor.query_all(s.pool, q,
         [pg.arg_int(p.used), pg.arg_text(p.status), pg.arg_text(p.status_reason), pg.arg_text(p.bot_id), pg.arg_text(p.market_id)],
         pg_deadline());
-    guard let rows = res else let e = err_of(res) {
+    guard let rows = res else |e| {
         return err(e);
     }
     if len(rows) != 1 {
@@ -685,7 +685,7 @@ fn pg_record_heartbeat(s: PostgresTreasuryStore, p: domain.HeartbeatPayload) -> 
 fn pg_bot_ids(s: PostgresTreasuryStore) -> result[[str], str] {
     let empty_args: [pg.Arg] = [];
     let res: result[[TextRow], str] = zokor.query_all(s.pool, "select distinct bot_id::text as val from bot_markets order by 1", empty_args, pg_deadline());
-    guard let rows = res else let e = err_of(res) {
+    guard let rows = res else |e| {
         return err(e);
     }
     let out: [str] = [];

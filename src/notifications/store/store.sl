@@ -69,7 +69,7 @@ fn st_get_notifications(
         "where account_id = $1::uuid and read_at is null",
         [pg.arg_text(account_id)], pg_deadline());
 
-    guard let count_row = count_res else let e = err_of(count_res) {
+    guard let count_row = count_res else |e| {
         return err(e);
     }
     let unread_total = 0;
@@ -87,7 +87,7 @@ fn st_get_notifications(
         "order by created_at desc, id desc limit $2",
         [pg.arg_text(account_id), pg.arg_int(limit)], pg_deadline());
 
-    guard let rows = rows_res else let e = err_of(rows_res) {
+    guard let rows = rows_res else |e| {
         return err(e);
     }
 
@@ -130,7 +130,7 @@ fn st_mark_read(
         let r = pg.pool_query(s.pool,
             "update notifications set read_at = now() where account_id = $1::uuid and read_at is null",
             [pg.arg_text(account_id)], pg_deadline());
-        guard let _ = r else let e = err_of(r) { return err(e); }
+        guard let _ = r else |e| { return err(e); }
         return ok(1);
     }
 
@@ -138,7 +138,7 @@ fn st_mark_read(
         let r = pg.pool_query(s.pool,
             "update notifications set read_at = now() where account_id = $1::uuid and id = $2::uuid and read_at is null",
             [pg.arg_text(account_id), pg.arg_text(id)], pg_deadline());
-        guard let _ = r else let e = err_of(r) { return err(e); }
+        guard let _ = r else |e| { return err(e); }
     }
     return ok(len(ids));
 }
@@ -151,7 +151,7 @@ fn st_get_prefs(
         "select kind, in_app, email from notification_prefs where account_id = $1::uuid",
         [pg.arg_text(account_id)], pg_deadline());
 
-    guard let rows = rows_res else let e = err_of(rows_res) {
+    guard let rows = rows_res else |e| {
         return err(e);
     }
 
@@ -197,7 +197,7 @@ fn st_set_pref(
         [pg.arg_text(account_id), pg.arg_text(kind), pg.arg_bool(in_app), pg.arg_bool(email)],
         pg_deadline());
 
-    guard let _ = r else let e = err_of(r) { return err(e); }
+    guard let _ = r else |e| { return err(e); }
     return ok(1);
 }
 
@@ -213,7 +213,7 @@ fn st_unsubscribe_email(
         [pg.arg_text(account_id), pg.arg_text(kind)],
         pg_deadline());
 
-    guard let _ = r else let e = err_of(r) { return err(e); }
+    guard let _ = r else |e| { return err(e); }
     return ok(1);
 }
 
@@ -230,7 +230,7 @@ fn st_find_closing_soon_markets(
         "and close_at > now() and close_at <= now() + interval '60 minutes'",
         empty_args, pg_deadline());
 
-    guard let rows = rows_res else let e = err_of(rows_res) {
+    guard let rows = rows_res else |e| {
         return err(e);
     }
 
@@ -253,7 +253,7 @@ fn st_mark_closing_soon_sent(
         "update markets set closing_soon_sent_at = now() where id = $1::uuid and closing_soon_sent_at is null",
         [pg.arg_text(market_id)], pg_deadline());
 
-    guard let _ = r else let e = err_of(r) { return err(e); }
+    guard let _ = r else |e| { return err(e); }
     return ok(1);
 }
 
@@ -268,7 +268,7 @@ fn st_create_fanout_job(
         "returning id::text as id, kind, subject, cursor, done",
         [pg.arg_text(kind), pg.arg_text(subject)], pg_deadline());
 
-    guard let row_opt = r else let e = err_of(r) { return err(e); }
+    guard let row_opt = r else |e| { return err(e); }
     guard let row = row_opt else { return err("CANNOT_CREATE_JOB"); }
 
     return ok(domain.FanoutJob {
@@ -303,7 +303,7 @@ fn st_find_job_recipients(
         "order by a.id::text asc limit $3",
         [pg.arg_text(kind), pg.arg_text(cursor), pg.arg_int(limit), pg.arg_bool(domain.market_scoped(kind)), pg.arg_text(subject)], pg_deadline());
 
-    guard let rows = rows_res else let e = err_of(rows_res) {
+    guard let rows = rows_res else |e| {
         return err(e);
     }
 
@@ -346,7 +346,7 @@ fn st_write_notification_batch(
                 pg.arg_text(n.title), pg.arg_text(n.body), pg.arg_text(n.link_url), pg.arg_text(n.data_json)
             ],
             pg_deadline());
-        guard let _ = r else let e = err_of(r) { return err(e); }
+        guard let _ = r else |e| { return err(e); }
     }
 
     for em in emails {
@@ -359,13 +359,13 @@ fn st_write_notification_batch(
                 pg.arg_text(em.recipient_email), pg.arg_text(em.subject), pg.arg_text(em.body_text), pg.arg_text(em.link_url)
             ],
             pg_deadline());
-        guard let _ = r else let e = err_of(r) { return err(e); }
+        guard let _ = r else |e| { return err(e); }
     }
 
     let upd_cursor = pg.pool_query(s.pool,
         "update fanout_jobs set cursor = $2, updated_at = now() where id = $1::uuid",
         [pg.arg_text(job_id), pg.arg_text(next_cursor)], pg_deadline());
-    guard let _ = upd_cursor else let e = err_of(upd_cursor) { return err(e); }
+    guard let _ = upd_cursor else |e| { return err(e); }
 
     return ok(len(notices));
 }
@@ -377,7 +377,7 @@ fn st_complete_job(
     let r = pg.pool_query(s.pool,
         "update fanout_jobs set done = true, updated_at = now() where id = $1::uuid",
         [pg.arg_text(job_id)], pg_deadline());
-    guard let _ = r else let e = err_of(r) { return err(e); }
+    guard let _ = r else |e| { return err(e); }
     return ok(1);
 }
 
@@ -404,7 +404,7 @@ fn st_claim_emails(s: PostgresNotificationStore, limit: int, lease: int) -> resu
         "and a.deleted_at is null and a.email_verified_at is not null and coalesce(a.email, '') <> '') " +
         "or exists (select 1 from notification_prefs p where p.account_id = o.account_id and p.kind = o.kind and not p.email))",
         none_args, pg_deadline());
-    guard let _skipped = skip else let e = err_of(skip) {
+    guard let _skipped = skip else |e| {
         return err(e);
     }
     let rows: result[[DueEmailRow], str] = zokor.query_all(s.pool,
@@ -415,7 +415,7 @@ fn st_claim_emails(s: PostgresNotificationStore, limit: int, lease: int) -> resu
         "returning o.id::text as id, o.account_id::text as account_id, o.kind, a.username, coalesce(a.email, '') as email, " +
         "o.subject, o.body_text, o.link_url, o.attempts",
         [pg.arg_int(limit), pg.arg_int(lease), pg.arg_int(domain.email_max_attempts())], pg_deadline());
-    guard let found = rows else let e = err_of(rows) {
+    guard let found = rows else |e| {
         return err(e);
     }
     let out: [service.DueEmail] = [];
@@ -432,7 +432,7 @@ fn st_email_sent(s: PostgresNotificationStore, id: str) -> result[bool, str] {
     let r = pg.pool_query(s.pool,
         "update email_outbox set sent_at = now(), last_error = null where id = $1::uuid",
         [pg.arg_text(id)], pg_deadline());
-    guard let _r = r else let e = err_of(r) { return err(e); }
+    guard let _r = r else |e| { return err(e); }
     return ok(true);
 }
 
@@ -440,7 +440,7 @@ fn st_email_retry(s: PostgresNotificationStore, id: str, why: str, delay: int) -
     let r = pg.pool_query(s.pool,
         "update email_outbox set next_attempt_at = now() + make_interval(secs => $3), last_error = left($2, 500) where id = $1::uuid",
         [pg.arg_text(id), pg.arg_text(why), pg.arg_int(delay)], pg_deadline());
-    guard let _r = r else let e = err_of(r) { return err(e); }
+    guard let _r = r else |e| { return err(e); }
     return ok(true);
 }
 
@@ -453,7 +453,7 @@ pub fn forget_account(c: pg.Conn, account_id: str, d: until) -> result[bool, str
         "delete from email_outbox where account_id = $1::uuid"
     ] {
         let r = pg.query(c, sql, [pg.arg_text(account_id)], d);
-        guard let _n = r else let e = err_of(r) { return err(e); }
+        guard let _n = r else |e| { return err(e); }
     }
     return ok(true);
 }

@@ -24,20 +24,20 @@ fn notif_pool(url: str) -> pg.Pool {
     let cfg: map[str]str = {};
     cfg["DATABASE_URL"] = url;
     let opened = zokor.pg_from_config(zokor.config_from_values(cfg));
-    guard let pool = opened else let e = err_of(opened) { panic(e); }
+    guard let pool = opened else |e| { panic(e); }
     return pool;
 }
 
 fn notif_sql(pool: pg.Pool, sql: str) {
     let args: [pg.Arg] = [];
     let r = pg.pool_query(pool, sql, args, until_of(time.mono() + 30000000000));
-    guard let _ok = r else let e = err_of(r) { panic(e); }
+    guard let _ok = r else |e| { panic(e); }
 }
 
 fn notif_value(pool: pg.Pool, sql: str) -> str {
     let args: [pg.Arg] = [];
     let r: result[[NotifText], str] = zokor.query_all(pool, sql, args, until_of(time.mono() + 30000000000));
-    guard let rows = r else let e = err_of(r) { panic(e); }
+    guard let rows = r else |e| { panic(e); }
     assert(len(rows) == 1);
     return rows[0].val;
 }
@@ -53,9 +53,9 @@ fn notif_db() -> opt[NotifDb] {
     notif_sql(base, "create database " + name);
     let owner = notif_pool(strings.replace(url, "/say_test?", "/" + name + "?"));
     let migrations = zokor.load_migrations("migrations", zokor.migration_limits());
-    guard let loaded = migrations else let e = err_of(migrations) { panic(e); }
+    guard let loaded = migrations else |e| { panic(e); }
     let applied = zokor.migrate(owner, loaded, until_of(time.mono() + 60000000000));
-    guard let _done = applied else let e = err_of(applied) { panic(e); }
+    guard let _done = applied else |e| { panic(e); }
     let app = notif_pool(strings.replace(app_url, "/say_test?", "/" + name + "?"));
     return some(NotifDb { base: base, owner: owner, app: app, name: name });
 }
@@ -89,7 +89,7 @@ fn test_should_notify_only_people_in_the_market_and_email_only_verified_addresse
     seed_market(db);
     let store = make_postgres_notification_store(db.app);
     let r = (store.find_job_recipients)(store.context, "closing_soon", "00000000-0000-4000-8000-000000000020", "", 100);
-    guard let recips = r else let e = err_of(r) { panic(e); }
+    guard let recips = r else |e| { panic(e); }
     assert(len(recips) == 2, to_str(len(recips)));
     assert(recips[0].account_id == "00000000-0000-4000-8000-000000000001");
     assert(recips[0].email == "holder@say.test");
@@ -97,7 +97,7 @@ fn test_should_notify_only_people_in_the_market_and_email_only_verified_addresse
     assert(recips[1].email == "");
 
     let season = (store.find_job_recipients)(store.context, "season_started", "00000000-0000-4000-8000-000000000010", "", 100);
-    guard let everyone = season else let e = err_of(season) { panic(e); }
+    guard let everyone = season else |e| { panic(e); }
     assert(len(everyone) == 3, to_str(len(everyone)));
     close_notif_db(db);
 }
@@ -106,12 +106,12 @@ fn test_should_resume_one_fan_out_job_per_kind_and_subject() {
     guard let db = notif_db() else { return; }
     let store = make_postgres_notification_store(db.app);
     let first = (store.create_fanout_job)(store.context, "closing_soon", "m-1");
-    guard let a = first else let e = err_of(first) { panic(e); }
+    guard let a = first else |e| { panic(e); }
     let deadline = until_of(time.mono() + 30000000000);
     let moved = pg.pool_query(db.owner, "update fanout_jobs set cursor = 'acc-5' where id = $1::uuid", [pg.arg_text(a.id)], deadline);
-    guard let _m = moved else let e = err_of(moved) { panic(e); }
+    guard let _m = moved else |e| { panic(e); }
     let again = (store.create_fanout_job)(store.context, "closing_soon", "m-1");
-    guard let b = again else let e = err_of(again) { panic(e); }
+    guard let b = again else |e| { panic(e); }
     assert(a.id == b.id);
     assert(b.cursor == "acc-5", b.cursor);
     close_notif_db(db);
@@ -128,16 +128,16 @@ fn test_should_claim_emails_once_and_close_ones_whose_recipient_is_gone_or_opted
     ];
     let none_notices: [service.NoticeToWrite] = [];
     let job = (store.create_fanout_job)(store.context, "closing_soon", "m");
-    guard let j = job else let e = err_of(job) { panic(e); }
+    guard let j = job else |e| { panic(e); }
     let written = (store.write_notification_batch)(store.context, j.id, none_notices, emails, "");
-    guard let _w = written else let e = err_of(written) { panic(e); }
+    guard let _w = written else |e| { panic(e); }
     let dup = (store.write_notification_batch)(store.context, j.id, none_notices, emails, "");
-    guard let _d = dup else let e = err_of(dup) { panic(e); }
+    guard let _d = dup else |e| { panic(e); }
     assert(notif_value(db.owner, "select count(*)::text as val from email_outbox") == "3");
     notif_sql(db.owner, "insert into notification_prefs(account_id,kind,in_app,email) values ('00000000-0000-4000-8000-000000000003','closing_soon',true,false)");
 
     let claimed = (store.claim_emails)(store.context, 20, 120);
-    guard let due = claimed else let e = err_of(claimed) { panic(e); }
+    guard let due = claimed else |e| { panic(e); }
     assert(len(due) == 1, to_str(len(due)));
     assert(due[0].email == "holder@say.test", due[0].email);
     assert(due[0].username == "holder");
@@ -146,17 +146,17 @@ fn test_should_claim_emails_once_and_close_ones_whose_recipient_is_gone_or_opted
     assert(notif_value(db.owner, "select count(*)::text as val from email_outbox where sent_at is not null and last_error like 'skipped:%'") == "2");
 
     let twice = (store.claim_emails)(store.context, 20, 120);
-    guard let none_due = twice else let e = err_of(twice) { panic(e); }
+    guard let none_due = twice else |e| { panic(e); }
     assert(len(none_due) == 0, "a leased email was claimed again");
 
     let retried = (store.email_retry)(store.context, due[0].id, "provider 503", 0);
-    guard let _r = retried else let e = err_of(retried) { panic(e); }
+    guard let _r = retried else |e| { panic(e); }
     let back = (store.claim_emails)(store.context, 20, 120);
-    guard let again = back else let e = err_of(back) { panic(e); }
+    guard let again = back else |e| { panic(e); }
     assert(len(again) == 1);
     assert(again[0].attempts == 2);
     let sent = (store.email_sent)(store.context, again[0].id);
-    guard let _s = sent else let e = err_of(sent) { panic(e); }
+    guard let _s = sent else |e| { panic(e); }
     assert(notif_value(db.owner, "select count(*)::text as val from email_outbox where sent_at is null") == "0");
     close_notif_db(db);
 }

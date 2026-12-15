@@ -268,7 +268,7 @@ fn test_should_not_run_a_finished_rollover_or_one_another_instance_holds() {
 
 fn test_should_fetch_the_summary_halves_together() {
     let r = summary(ledger(new_fake()), "acct-1");
-    guard let s = r else let e = err_of(r) { panic(e.detail); }
+    guard let s = r else |e| { panic(e.detail); }
     guard let v = s.season else { panic("no season"); }
     guard let b = s.balance else { panic("no balance"); }
     assert(v.season.ordinal == 1 && b.available == 1000);
@@ -277,10 +277,10 @@ fn test_should_fetch_the_summary_halves_together() {
 fn test_should_validate_requests_before_the_store() {
     let l = ledger(new_fake());
     let page = ledger_page(l, "a", 0, "", 0);
-    guard let _p = page else let e = err_of(page) {
+    guard let _p = page else |e| {
         assert(e.why == Why.BadRequest);
         let bad = ledger_page(l, "a", 0, "junk", 10);
-        guard let _q = bad else let e2 = err_of(bad) {
+        guard let _q = bad else |e2| {
             assert(e2.why == Why.BadRequest);
             if let _c = clear_halt(l, "op", "x") {
                 panic("empty reason accepted");
@@ -297,11 +297,11 @@ fn test_should_validate_requests_before_the_store() {
 
 fn test_should_show_day_and_provisional_reason() {
     let r = season(ledger(new_fake()), 1);
-    guard let v = r else let e = err_of(r) { panic(e.detail); }
+    guard let v = r else |e| { panic(e.detail); }
     assert(v.day >= 1 && v.day <= 14);
     assert(!v.finalized && len(v.provisional_reason) > 0);
     let missing = season(ledger(new_fake()), 2);
-    guard let _m = missing else let e = err_of(missing) {
+    guard let _m = missing else |e| {
         assert(e.why == Why.NotFound);
         return;
     }

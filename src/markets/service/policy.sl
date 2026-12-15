@@ -5,7 +5,7 @@ pub gc struct MarketPolicy {
 
 pub fn policy[C](s: Markets[C],market_id: str) -> result[MarketPolicy,Failed] {
     let r=get(s,market_id,"");
-    guard let m=r else let f=err_of(r) { return err(f); }
+    guard let m=r else |f| { return err(f); }
     let key=m.id+":"+to_str(m.terms_version);
     mutex_lock(s.lock);
     if has(s.policies,key) { let saved=s.policies[key]; mutex_unlock(s.lock); return ok(saved); }

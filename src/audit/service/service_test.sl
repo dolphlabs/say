@@ -50,7 +50,7 @@ fn test_audit_service_lifecycle() {
         cursor: "",
         limit: 10
     });
-    guard let page = q_res else let e = err_of(q_res) { panic(e); }
+    guard let page = q_res else |e| { panic(e); }
     assert(len(page.items) == 1);
     assert(page.items[0].area == "Money");
 
@@ -64,11 +64,11 @@ fn test_audit_service_lifecycle() {
         cursor: "",
         limit: 10
     }, "https://say.it");
-    guard let exp = exp_res else let e = err_of(exp_res) { panic(e); }
+    guard let exp = exp_res else |e| { panic(e); }
     assert(exp.id == "exp-1");
 
     let load_res = download_csv(svc, "exp-1");
-    guard let opt_data = load_res else let e = err_of(load_res) { panic(e); }
+    guard let opt_data = load_res else |e| { panic(e); }
     guard let data = opt_data else { panic("expected csv data"); }
     assert(len(data) > 0);
 }

@@ -68,7 +68,7 @@ fn st_candidates(postgres: Postgres, after_id: str, limit: int) -> result[[str],
         "(m.status<>'OPEN' and exists(select 1 from orders o where o.market_id=m.id and o.remaining_qty>0 " +
         "and o.status in ('OPEN','PARTIAL','ADMITTED')))) order by m.id limit $2",
         [pg.arg_text(after_id),pg.arg_int(limit)],deadline(postgres));
-    guard let candidates=rows else let e=err_of(rows) { return err(e); }
+    guard let candidates=rows else |e| { return err(e); }
     let ids:[str]=[];
     for candidate in candidates { push(ids,candidate.id); }
     return ok(ids);
@@ -83,7 +83,7 @@ fn st_mark_ready(postgres: Postgres, market_id: str, node_id: str, epoch: int) -
         "and m.owner_epoch=$3 and not exists(select 1 from market_commands c " +
         "where c.market_id=m.id and c.state='PENDING') returning m.id::text as id",
         [pg.arg_text(market_id),pg.arg_text(node_id),pg.arg_int(epoch)],deadline(postgres));
-    guard let updated=rows else let e=err_of(rows) { return err(e); }
+    guard let updated=rows else |e| { return err(e); }
     return ok(len(updated)==1);
 }
 
@@ -91,7 +91,7 @@ fn st_register_node(postgres: Postgres, node_id: str, name: str, live_seconds: i
     let transaction_result = zokor.transaction(postgres.pool,
         NodeArg { postgres: postgres, node_id: node_id, name: name, live_seconds: live_seconds },
         register_node_tx, deadline(postgres));
-    guard let registered = transaction_result else let e = err_of(transaction_result) { return err(e); }
+    guard let registered = transaction_result else |e| { return err(e); }
     return ok(registered);
 }
 
@@ -101,7 +101,7 @@ fn register_node_tx(conn: pg.Conn, arg: NodeArg) -> result[bool, str] {
         "values($1::uuid,$2,clock_timestamp(),clock_timestamp()+make_interval(secs=>$3::double precision),false)",
         [pg.arg_text(arg.node_id), pg.arg_text(arg.name), pg.arg_int(arg.live_seconds)],
         deadline(arg.postgres));
-    guard let _rows = query_result else let e = err_of(query_result) { return err(e); }
+    guard let _rows = query_result else |e| { return err(e); }
     return ok(true);
 }
 
@@ -115,7 +115,7 @@ fn st_heartbeat(postgres: Postgres, node_id: str, live_seconds: int, market_ids:
             epochs: int_array(epochs)
         },
         heartbeat_tx, deadline(postgres));
-    guard let rows = transaction_result else let e = err_of(transaction_result) { return err(e); }
+    guard let rows = transaction_result else |e| { return err(e); }
     if len(rows) == 0 { return err("RUNTIME_HEARTBEAT_EMPTY"); }
     let node_live = rows[0].node_live;
     let markets: [service.MarketLease] = [];
@@ -164,14 +164,14 @@ fn acquire_tx(conn: pg.Conn, arg: ClaimArg) -> result[service.Claim, str] {
     let market_result: result[[MarketRow], str] = zokor.conn_query_all(conn,
         "select owner_epoch from markets where id=$1::uuid for no key update",
         [pg.arg_text(arg.market_id)], deadline(arg.postgres));
-    guard let markets = market_result else let e = err_of(market_result) { return err(e); }
+    guard let markets = market_result else |e| { return err(e); }
     if len(markets) == 0 { return err("MARKET_NOT_FOUND"); }
     let market_epoch = markets[0].owner_epoch;
 
     let node_result: result[[NodeRow], str] = zokor.conn_query_all(conn,
         "select id::text as id from runtime_nodes where id=$1::uuid and live_until>clock_timestamp() and draining=false for share",
         [pg.arg_text(arg.node_id)], deadline(arg.postgres));
-    guard let nodes = node_result else let e = err_of(node_result) { return err(e); }
+    guard let nodes = node_result else |e| { return err(e); }
     if len(nodes) == 0 { return err("RUNTIME_NODE_NOT_LIVE"); }
 
     let owner_result: result[[OwnerRow], str] = zokor.conn_query_all(conn,
@@ -180,7 +180,7 @@ fn acquire_tx(conn: pg.Conn, arg: ClaimArg) -> result[service.Claim, str] {
         "from market_owners o left join runtime_nodes n on n.id=o.node_id " +
         "where o.market_id=$1::uuid for update of o",
         [pg.arg_text(arg.market_id)], deadline(arg.postgres));
-    guard let owners = owner_result else let e = err_of(owner_result) { return err(e); }
+    guard let owners = owner_result else |e| { return err(e); }
     if len(owners) > 0 {
         let current = owners[0];
         if current.active && current.epoch != market_epoch {
@@ -207,7 +207,7 @@ fn acquire_tx(conn: pg.Conn, arg: ClaimArg) -> result[service.Claim, str] {
                     pg.arg_int(arg.lease_seconds)
                 ],
                 deadline(arg.postgres));
-            guard let _rows = renewed else let e = err_of(renewed) { return err(e); }
+            guard let _rows = renewed else |e| { return err(e); }
             return ok(service.Claim {
                 market_id: arg.market_id,
                 node_id: arg.node_id,
@@ -228,7 +228,7 @@ fn acquire_tx(conn: pg.Conn, arg: ClaimArg) -> result[service.Claim, str] {
         "update markets set owner_epoch=$2,runtime_status='RECOVERING'," +
         "runtime_reason='OWNER_ACQUIRED',runtime_changed_at=clock_timestamp() where id=$1::uuid",
         [pg.arg_text(arg.market_id), pg.arg_int(epoch)], deadline(arg.postgres));
-    guard let _updated = market_update else let e = err_of(market_update) { return err(e); }
+    guard let _updated = market_update else |e| { return err(e); }
     let owner_upsert = pg.query(conn,
         "insert into market_owners(market_id,node_id,epoch,lease_until,acquired_at,renewed_at) " +
         "values($1::uuid,$2::uuid,$3,clock_timestamp()+make_interval(secs=>$4::double precision),clock_timestamp(),clock_timestamp()) " +
@@ -241,7 +241,7 @@ fn acquire_tx(conn: pg.Conn, arg: ClaimArg) -> result[service.Claim, str] {
             pg.arg_int(arg.lease_seconds)
         ],
         deadline(arg.postgres));
-    guard let _owner = owner_upsert else let e = err_of(owner_upsert) { return err(e); }
+    guard let _owner = owner_upsert else |e| { return err(e); }
     return ok(service.Claim {
         market_id: arg.market_id,
         node_id: arg.node_id,
@@ -261,20 +261,20 @@ fn release_tx(conn: pg.Conn, arg: ReleaseArg) -> result[bool, str] {
     let market_result = pg.query(conn,
         "select id from markets where id=$1::uuid for no key update",
         [pg.arg_text(arg.market_id)], deadline(arg.postgres));
-    guard let _market = market_result else let e = err_of(market_result) { return err(e); }
+    guard let _market = market_result else |e| { return err(e); }
     let released_result: result[[NodeRow], str] = zokor.conn_query_all(conn,
         "update market_owners set lease_until=clock_timestamp(),renewed_at=clock_timestamp() " +
         "where market_id=$1::uuid and node_id=$2::uuid and epoch=$3 and lease_until>clock_timestamp() " +
         "returning node_id::text as id",
         [pg.arg_text(arg.market_id), pg.arg_text(arg.node_id), pg.arg_int(arg.epoch)],
         deadline(arg.postgres));
-    guard let released = released_result else let e = err_of(released_result) { return err(e); }
+    guard let released = released_result else |e| { return err(e); }
     if len(released) == 0 { return ok(false); }
     let marked = pg.query(conn,
         "update markets set runtime_status='RECOVERING',runtime_reason='OWNER_RELEASED'," +
         "runtime_changed_at=clock_timestamp() where id=$1::uuid and runtime_status<>'DEGRADED'",
         [pg.arg_text(arg.market_id)], deadline(arg.postgres));
-    guard let _rows = marked else let e = err_of(marked) { return err(e); }
+    guard let _rows = marked else |e| { return err(e); }
     return ok(true);
 }
 

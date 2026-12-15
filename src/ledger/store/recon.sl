@@ -49,7 +49,7 @@ fn halt_key() -> str {
 pub fn set_bots_paused(c: pg.Conn, paused: bool, d: until) -> result[bool, str] {
     let r = pg.query(c, "update trading_halt set bots_paused = $1 where id = 1",
         [pg.arg_bool(paused)], d);
-    guard let changed = r else let e = err_of(r) { return err(e); }
+    guard let changed = r else |e| { return err(e); }
     if changed.affected != 1 { return err("trading_halt row missing"); }
     return ok(true);
 }
@@ -74,7 +74,7 @@ fn mirror_halt(p: Postgres, halted: bool) {
 fn count_of(conn: pg.Conn, timeout: int, sql: str, w: Window) -> result[int, str] {
     let r: result[[CountRow], str] = zokor.conn_query_all(conn, sql, [pg.arg_text(w.from), pg.arg_text(w.to)],
                                                     until_of(time.mono() + timeout * 30));
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     return ok(rows[0].n);
@@ -82,7 +82,7 @@ fn count_of(conn: pg.Conn, timeout: int, sql: str, w: Window) -> result[int, str
 
 fn check(conn: pg.Conn, timeout: int, name: str, sql: str, w: Window, what: str) -> domain.Check {
     let r = count_of(conn, timeout, sql, w);
-    guard let n = r else let e = err_of(r) {
+    guard let n = r else |e| {
         return domain.failed(name, -1, "check could not run: " + e);
     }
     if n == 0 {
@@ -234,11 +234,11 @@ gc struct ReconRead { window: Window, checks: [domain.Check] }
 fn read_checks_tx(conn: pg.Conn,arg: ReconReadArg) -> result[ReconRead,str] {
     let d=until_of(time.mono()+arg.timeout*30);
     let isolation=pg.query(conn,"set transaction isolation level repeatable read, read only",[],d);
-    guard let _isolation=isolation else let e=err_of(isolation) { return err(e); }
+    guard let _isolation=isolation else |e| { return err(e); }
     let windows:result[[Window],str]=zokor.conn_query_all(conn,
         "select (case when $1='full' then '0'::xid8 else (select xid from ledger_watermarks where name='recon') end)::text as from, "+
         "pg_snapshot_xmin(pg_current_snapshot())::text as to",[pg.arg_text(arg.scope)],d);
-    guard let rows=windows else let e=err_of(windows) { return err(e); }
+    guard let rows=windows else |e| { return err(e); }
     let checks=run_checks(conn,arg.timeout,rows[0]);
     return ok(ReconRead { window:rows[0],checks:checks });
 }
@@ -251,7 +251,7 @@ fn st_recon_request(p: Postgres, requested_by: str) -> result[str, str] {
     let r: result[[IdRow], str] = zokor.query_all(p.pool,
         "insert into reconciliation_runs (scope, status, requested_by) values ('full', 'pending', nullif($1, '')::uuid) " +
         "returning id::text as id", [pg.arg_text(requested_by)], deadline(p));
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     return ok(rows[0].id);
@@ -273,12 +273,12 @@ fn record_tx(c: pg.Conn, a: RecordArg) -> result[bool, str] {
         "from_xid = $4::xid8, to_xid = $5::xid8 where id = $1::uuid",
         [pg.arg_text(a.id), pg.arg_text(checks_json(a.checks)), pg.arg_bool(good), pg.arg_text(a.window.from),
          pg.arg_text(a.window.to)], d);
-    guard let _u = ur else let e = err_of(ur) {
+    guard let _u = ur else |e| {
         return err(e);
     }
     let wr = exec(c, "update ledger_watermarks set xid = greatest(xid, $1::xid8) where name = 'recon'",
                   [pg.arg_text(a.window.to)], d);
-    guard let _w = wr else let e = err_of(wr) {
+    guard let _w = wr else |e| {
         return err(e);
     }
     if good {
@@ -296,11 +296,11 @@ fn record_tx(c: pg.Conn, a: RecordArg) -> result[bool, str] {
     let reason = "reconciliation " + a.id + " failed: " + failed.finish();
     let hr = exec(c, "update trading_halt set halted = true, reason = $1, changed_at = now(), changed_by = null where id = 1",
                   [pg.arg_text(reason)], d);
-    guard let _h = hr else let e = err_of(hr) {
+    guard let _h = hr else |e| {
         return err(e);
     }
     let er = emit(c, "reconciliation.failed", zokor.jobj().set_str("run_id", a.id).set_str("reason", reason), d);
-    guard let _e = er else let e = err_of(er) {
+    guard let _e = er else |e| {
         return err(e);
     }
     return ok(false);
@@ -315,7 +315,7 @@ fn st_recon_run(p: Postgres, full: bool) -> result[opt[service.ReconRun], str] {
         "update reconciliation_runs set status = 'running', started_at = now() where id = " +
         "(select id from reconciliation_runs where status = 'pending' order by created_at limit 1 for update skip locked) " +
         "returning id::text as id, scope", none_args, deadline(p));
-    guard let claimed = cr else let e = err_of(cr) {
+    guard let claimed = cr else |e| {
         return err(e);
     }
     let id = "";
@@ -330,19 +330,19 @@ fn st_recon_run(p: Postgres, full: bool) -> result[opt[service.ReconRun], str] {
         let ir: result[[IdRow], str] = zokor.query_all(p.pool,
             "insert into reconciliation_runs (scope, status, started_at) values ($1, 'running', now()) returning id::text as id",
             [pg.arg_text(scope)], deadline(p));
-        guard let inserted = ir else let e = err_of(ir) {
+        guard let inserted = ir else |e| {
             return err(e);
         }
         id = inserted[0].id;
     }
     let read=zokor.transaction(p.pool,ReconReadArg { timeout:p.timeout,scope:scope },
         read_checks_tx,until_of(time.mono()+p.timeout*30));
-    guard let scanned=read else let e=err_of(read) { return err(e); }
+    guard let scanned=read else |e| { return err(e); }
     let w=scanned.window;
     let checks=scanned.checks;
     let rr = zokor.transaction(p.pool, RecordArg { id: id, scope: scope, window: w, checks: checks, timeout: p.timeout },
                                record_tx, until_of(time.mono() + p.timeout));
-    guard let good = rr else let e = err_of(rr) {
+    guard let good = rr else |e| {
         return err(e);
     }
     if !good {
@@ -367,7 +367,7 @@ fn st_run_by_id(p: Postgres, id: str) -> result[opt[service.ReconRun], str] {
     let r: result[opt[RunViewRow], str] = zokor.query_one(p.pool,
         "select id::text as id, scope, status, started_at, finished_at, ok, results::text as results " +
         "from reconciliation_runs where id = $1::uuid", [pg.arg_text(id)], deadline(p));
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(e);
     }
     let none_run: opt[service.ReconRun] = none;
@@ -382,7 +382,7 @@ fn st_recon_latest(p: Postgres) -> result[opt[service.ReconRun], str] {
     let r: result[opt[RunViewRow], str] = zokor.query_one(p.pool,
         "select id::text as id, scope, status, started_at, finished_at, ok, results::text as results " +
         "from reconciliation_runs where status = 'done' order by finished_at desc limit 1", none_args, deadline(p));
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(e);
     }
     let none_run: opt[service.ReconRun] = none;
@@ -397,7 +397,7 @@ fn st_last_full_recon(p: Postgres) -> result[opt[timez.Time], str] {
     let r: result[[TimeRow], str] = zokor.query_all(p.pool,
         "select max(finished_at) as at from reconciliation_runs where scope = 'full' and status = 'done'",
         none_args, deadline(p));
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     return ok(rows[0].at);
@@ -423,7 +423,7 @@ fn aggregate_tx(c: pg.Conn, a: AggArg) -> result[int, str] {
         "select xid::text as from, pg_snapshot_xmin(pg_current_snapshot())::text as to, " +
         "pg_snapshot_xmin(pg_current_snapshot()) > xid as ahead from ledger_watermarks where name = 'aggregate' for update",
         none_args, d);
-    guard let ws = wr else let e = err_of(wr) {
+    guard let ws = wr else |e| {
         return err(e);
     }
     if len(ws) != 1 || !ws[0].ahead {
@@ -439,11 +439,11 @@ fn aggregate_tx(c: pg.Conn, a: AggArg) -> result[int, str] {
         "on conflict (wallet_id) do update set balance = system_balances.balance + excluded.balance, as_of = excluded.as_of " +
         "returning 1) select count(*)::bigint as n from moved",
         [pg.arg_text(w.from), pg.arg_text(w.to)], d);
-    guard let moved = r else let e = err_of(r) {
+    guard let moved = r else |e| {
         return err(e);
     }
     let ur = exec(c, "update ledger_watermarks set xid = $1::xid8 where name = 'aggregate'", [pg.arg_text(w.to)], d);
-    guard let _u = ur else let e = err_of(ur) {
+    guard let _u = ur else |e| {
         return err(e);
     }
     return ok(moved[0].n);
@@ -458,7 +458,7 @@ fn st_halt_state(p: Postgres) -> result[service.Halt, str] {
     let none_args: [pg.Arg] = [];
     let r: result[[HaltRow], str] = zokor.query_all(p.pool,
         "select halted, reason, changed_at from trading_halt where id = 1", none_args, deadline(p));
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     if len(rows) != 1 {
@@ -477,13 +477,13 @@ fn clear_tx(c: pg.Conn, a: ClearArg) -> result[bool, str] {
     let d = until_of(time.mono() + a.timeout);
     let ur = exec(c, "update trading_halt set halted = false, reason = $2, changed_at = now(), changed_by = $1::uuid where id = 1",
                   [pg.arg_text(a.actor), pg.arg_text(a.reason)], d);
-    guard let _u = ur else let e = err_of(ur) {
+    guard let _u = ur else |e| {
         return err(e);
     }
     let ar = exec(c, "insert into audit_events (actor_id, action, target_type, target_id, detail) " +
                      "values ($1::uuid, 'trading_halt.clear', 'trading_halt', '1', $2::jsonb)",
                   [pg.arg_text(a.actor), pg.arg_text(zokor.jobj().set_str("reason", a.reason).render())], d);
-    guard let _a = ar else let e = err_of(ar) {
+    guard let _a = ar else |e| {
         return err(e);
     }
     return ok(true);
@@ -492,7 +492,7 @@ fn clear_tx(c: pg.Conn, a: ClearArg) -> result[bool, str] {
 fn st_halt_clear(p: Postgres, actor: str, reason: str) -> result[bool, str] {
     let r = zokor.transaction(p.pool, ClearArg { actor: actor, reason: reason, timeout: p.timeout }, clear_tx,
                               until_of(time.mono() + p.timeout));
-    guard let _ok = r else let e = err_of(r) {
+    guard let _ok = r else |e| {
         return err(e);
     }
     mirror_halt(p, false);

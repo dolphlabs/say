@@ -122,7 +122,7 @@ fn submit(h: Hasher, verify: bool, password: str, encoded: str) -> result[HashOu
 
 pub fn hash_with(h: Hasher, password: str) -> result[str, HashFail] {
     let r = submit(h, false, password, "");
-    guard let out = r else let e = err_of(r) {
+    guard let out = r else |e| {
         return err(e);
     }
     return ok(out.hash);
@@ -130,7 +130,7 @@ pub fn hash_with(h: Hasher, password: str) -> result[str, HashFail] {
 
 pub fn verify_with(h: Hasher, password: str, encoded: str) -> result[bool, HashFail] {
     let r = submit(h, true, password, encoded);
-    guard let out = r else let e = err_of(r) {
+    guard let out = r else |e| {
         return err(e);
     }
     return ok(out.matched);

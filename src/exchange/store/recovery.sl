@@ -47,7 +47,7 @@ fn st_quarantine(postgres: Postgres,market: str,node: str,epoch: int,reason: str
         "from market_owners o where m.id=$1::uuid and m.owner_epoch=$3 and o.market_id=m.id "+
         "and o.node_id=$2::uuid and o.epoch=$3",
         [pg.arg_text(market),pg.arg_text(node),pg.arg_int(epoch),pg.arg_text(reason)],deadline(postgres));
-    guard let _updated=updated else let e=err_of(updated) { return err(e); }
+    guard let _updated=updated else |e| { return err(e); }
     return ok(true);
 }
 
@@ -68,17 +68,17 @@ fn verify_epoch_tx(conn: pg.Conn,arg: VerifyEpochArg) -> result[int,str] {
         "floor(extract(epoch from least(o.lease_until,n.live_until))*1000)::bigint as lease_until",
         [pg.arg_text(snapshot.market_id),pg.arg_text(snapshot.node_id),pg.arg_int(snapshot.owner_epoch),
          pg.arg_int(snapshot.committed_seq),pg.arg_text(snapshot.state_hash)],deadline(arg.postgres));
-    guard let verified=rows else let e=err_of(rows) { return err(e); }
+    guard let verified=rows else |e| { return err(e); }
     if len(verified)!=1 { return err("RECOVERY_EPOCH_FENCED"); }
     let prepared=pg.query(conn,"select say_runtime_prepare_queue($1::uuid,$2,$3)",
         [pg.arg_text(snapshot.market_id),pg.arg_int(arg.pending),pg.arg_int(arg.controls)],deadline(arg.postgres));
-    guard let _prepared=prepared else let e=err_of(prepared) { return err(e); }
+    guard let _prepared=prepared else |e| { return err(e); }
     let decoded:result[core.Snapshot,str]=json.decode(snapshot.payload);
-    guard let state=decoded else let e=err_of(decoded) { return err(e); }
+    guard let state=decoded else |e| { return err(e); }
     let capacity=len(state.orders);
     if capacity<1 { capacity=1; }
     let restored=core.restore(state,capacity);
-    guard let book=restored else let e=err_of(restored) { return err(e); }
+    guard let book=restored else |e| { return err(e); }
     let meta=verified[0];
     let view=service.book_view(&book,snapshot.owner_epoch,0,"RECOVERING",meta.as_of,meta.lease_until);
     view.book_seq=meta.book_seq;
@@ -89,7 +89,7 @@ fn verify_epoch_tx(conn: pg.Conn,arg: VerifyEpochArg) -> result[int,str] {
         "payload=excluded.payload,changed_at=excluded.changed_at",
         [pg.arg_text(snapshot.market_id),pg.arg_int(snapshot.owner_epoch),pg.arg_int(snapshot.committed_seq),
          pg.arg_int(meta.book_seq),pg.arg_text(json.encode(view))],deadline(arg.postgres));
-    guard let _saved=saved else let e=err_of(saved) { return err(e); }
+    guard let _saved=saved else |e| { return err(e); }
     return ok(verified[0].book_seq);
 }
 
@@ -152,7 +152,7 @@ fn st_reconcile_projection(postgres: Postgres, market_id: str, snapshot: core.Sn
         [pg.arg_text(market_id),pg.arg_text(json.encode(snapshot.orders)),pg.arg_int(snapshot.last_seq),
          pg.arg_text(snapshot.state_hash),pg.arg_text(snapshot.mode),pg.arg_int(snapshot.pairs),
          pg.arg_int(snapshot.collateral)],deadline(postgres));
-    guard let checked=rows else let e=err_of(rows) { return err(e); }
+    guard let checked=rows else |e| { return err(e); }
     return ok(checked[0].mismatches==0);
 }
 
@@ -170,7 +170,7 @@ fn st_save_snapshot(postgres: Postgres, snapshot: service.SnapshotWrite) -> resu
         [pg.arg_text(snapshot.market_id),pg.arg_int(snapshot.committed_seq),pg.arg_text(snapshot.state_hash),
          pg.arg_text(snapshot.payload),pg.arg_text(snapshot.full_hash),pg.arg_int(snapshot.owner_epoch),
          pg.arg_text(snapshot.node_id)],deadline(postgres));
-    guard let saved=rows else let e=err_of(rows) { return err(e); }
+    guard let saved=rows else |e| { return err(e); }
     return ok(len(saved)==1);
 }
 
@@ -185,7 +185,7 @@ fn load_recovery_tx(conn: pg.Conn,arg: RecoveryArg) -> result[service.RecoveryDa
         "min_order_notional,issued_pairs,committed_seq,coalesce(rolling_hash,'') as rolling_hash,book_mode as mode "+
         "from markets where id=$1::uuid for share",
         [pg.arg_text(arg.market_id)],deadline(arg.postgres));
-    guard let rows=markets else let e=err_of(markets) { return err(e); }
+    guard let rows=markets else |e| { return err(e); }
     if len(rows)!=1 { return err("MARKET_NOT_FOUND"); }
     let market=rows[0];
     if market.V<1 || market.committed_seq<0 || market.rolling_hash=="" { return err("RECOVERY_MARKET_INVALID"); }
@@ -194,7 +194,7 @@ fn load_recovery_tx(conn: pg.Conn,arg: RecoveryArg) -> result[service.RecoveryDa
         "from market_snapshots where market_id=$1::uuid and committed_seq<=$2 and committed_seq>=greatest(0,$2-100000) "+
         "order by committed_seq desc limit 16",
         [pg.arg_text(arg.market_id),pg.arg_int(market.committed_seq)],deadline(arg.postgres));
-    guard let snapshot_rows=stored_snapshots else let e=err_of(stored_snapshots) { return err(e); }
+    guard let snapshot_rows=stored_snapshots else |e| { return err(e); }
     let snapshots:[service.RecoverySnapshot]=[];
     for snapshot in snapshot_rows {
         push(snapshots,service.RecoverySnapshot {
@@ -210,7 +210,7 @@ fn load_recovery_tx(conn: pg.Conn,arg: RecoveryArg) -> result[service.RecoveryDa
         "where market_id=$1::uuid and state in ('DONE','REJECTED') and seq>0 and seq<=$2 "+
         "and ($3=0 or seq>=$3) order by seq limit 100001",
         [pg.arg_text(arg.market_id),pg.arg_int(market.committed_seq),pg.arg_int(base_seq)],deadline(arg.postgres));
-    guard let steps=loaded else let e=err_of(loaded) { return err(e); }
+    guard let steps=loaded else |e| { return err(e); }
     let recovery_steps: [service.RecoveryStep]=[];
     for step in steps {
         push(recovery_steps,service.RecoveryStep {

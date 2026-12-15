@@ -36,13 +36,13 @@ fn open_db(url: str) -> db.Db {
     let m: map[str]str = {};
     m["DATABASE_URL"] = url;
     let r = db.open(zokor.config_from_values(m));
-    guard let d = r else let e = err_of(r) { panic(e); }
+    guard let d = r else |e| { panic(e); }
     return d;
 }
 
 fn text(d: db.Db, q: str, args: [str]) -> str {
     let r = db.one_text(d, q, args, d10());
-    guard let t = r else let e = err_of(r) { panic(q + ": " + e); }
+    guard let t = r else |e| { panic(q + ": " + e); }
     return t;
 }
 
@@ -58,9 +58,9 @@ fn rig() -> opt[Rig] {
     }
     let owner = open_db(owner_url);
     let ms = zokor.load_migrations("migrations", zokor.migration_limits());
-    guard let loaded = ms else let e = err_of(ms) { panic(e); }
+    guard let loaded = ms else |e| { panic(e); }
     let applied = zokor.migrate(owner.pool, loaded, d10());
-    guard let _n = applied else let e = err_of(applied) { panic(e); }
+    guard let _n = applied else |e| { panic(e); }
     let m: map[str]str = {};
     m["PORT"] = "8080";
     m["DATABASE_URL"] = app_url;
@@ -68,12 +68,12 @@ fn rig() -> opt[Rig] {
     let cfg = zokor.config_from_values(m);
     let settings = config.settings_from(cfg);
     let dr = db.open(cfg);
-    guard let d = dr else let e = err_of(dr) { panic(e); }
+    guard let d = dr else |e| { panic(e); }
     let none_redis: opt[redis.Pool] = none;
     let st = ledger_store.ledger_store(ledger_store.new_postgres(d.pool, none_redis, 10000000000, 50000000));
     let tick = st.tick;
     let tr = tick(st.context, timez.now(), settings.ledger.season_anchor);
-    guard let _t = tr else let e = err_of(tr) { panic("tick: " + e); }
+    guard let _t = tr else |e| { panic("tick: " + e); }
     let _p = text(owner,
         "with op as (insert into accounts (username, email, status, email_verified_at) " +
         "select 'policyop', 'policyop@test.say', 'ACTIVE', now() " +
@@ -82,7 +82,7 @@ fn rig() -> opt[Rig] {
         "insert into issuance_policies (amount, season_cap, status, proposed_by, approved_at) " +
         "select 1000, 1000000000000, 'APPROVED', id, now() from op returning id::text as t", []);
     let ar = app.for_tests(settings, d, cache.in_memory(), email.in_memory());
-    guard let state = ar else let e = err_of(ar) { panic(e); }
+    guard let state = ar else |e| { panic(e); }
     let r = zokor.new_router(state);
     web.register_common(r.errors);
     mount(r);

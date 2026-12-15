@@ -39,7 +39,7 @@ gc struct JwksBody {
 
 pub fn parse_jwks(body: str) -> result[map[str]RsaKey, str] {
     let r: result[JwksBody, str] = json.decode(body);
-    guard let doc = r else let e = err_of(r) {
+    guard let doc = r else |e| {
         return err("jwks: " + e);
     }
     let out: map[str]RsaKey = {};
@@ -64,11 +64,11 @@ pub fn parse_jwks(body: str) -> result[map[str]RsaKey, str] {
 pub fn refresh_jwks[C](a: Auth[C]) -> result[int, str] {
     let fetch = a.store.google_jwks;
     let r = fetch(a.store.context);
-    guard let doc = r else let e = err_of(r) {
+    guard let doc = r else |e| {
         return err(e);
     }
     let pr = parse_jwks(doc.body);
-    guard let keys = pr else let e = err_of(pr) {
+    guard let keys = pr else |e| {
         return err(e);
     }
     let max_age = doc.max_age_seconds;
@@ -148,7 +148,7 @@ pub gc struct GoogleClaims {
 
 fn decode_segment(s: str) -> result[str, str] {
     let r = encoding.base64url_decode(s);
-    guard let b = r else let e = err_of(r) {
+    guard let b = r else |e| {
         return err(e);
     }
     return ok(strings.from_bytes(b, 0, len(b)));
@@ -165,11 +165,11 @@ pub fn check_id_token[C](a: Auth[C], token: str, nonce: str, now_unix: int) -> r
         return err("id token is not a JWS");
     }
     let hr = decode_segment(parts[0]);
-    guard let header_text = hr else let e = err_of(hr) {
+    guard let header_text = hr else |e| {
         return err("id token header: " + e);
     }
     let jr: result[JoseHeader, str] = json.decode(header_text);
-    guard let header = jr else let e = err_of(jr) {
+    guard let header = jr else |e| {
         return err("id token header: " + e);
     }
     if header.alg != "RS256" {
@@ -179,22 +179,22 @@ pub fn check_id_token[C](a: Auth[C], token: str, nonce: str, now_unix: int) -> r
         return err("id token signed by unknown key " + header.kid);
     }
     let sr = encoding.base64url_decode(parts[2]);
-    guard let sig = sr else let e = err_of(sr) {
+    guard let sig = sr else |e| {
         return err("id token signature: " + e);
     }
     let vr = crypto.rsa_verify_sha256(key.n, key.e, to_bytes(parts[0] + "." + parts[1]), sig);
-    guard let valid = vr else let e = err_of(vr) {
+    guard let valid = vr else |e| {
         return err("id token key: " + e);
     }
     if !valid {
         return err("id token signature does not verify");
     }
     let pr = decode_segment(parts[1]);
-    guard let payload = pr else let e = err_of(pr) {
+    guard let payload = pr else |e| {
         return err("id token payload: " + e);
     }
     let cr: result[GoogleClaims, str] = json.decode(payload);
-    guard let claims = cr else let e = err_of(cr) {
+    guard let claims = cr else |e| {
         return err("id token claims: " + e);
     }
     if claims.iss != "https://accounts.google.com" && claims.iss != "accounts.google.com" {
@@ -241,7 +241,7 @@ fn pending_key(token: str) -> str {
 
 fn random_b64(n: int) -> result[str, str] {
     let r = crypto.rand(n);
-    guard let b = r else let e = err_of(r) {
+    guard let b = r else |e| {
         return err(e);
     }
     return ok(encoding.base64url_encode(b));
@@ -268,7 +268,7 @@ pub fn google_start[C](a: Auth[C], intent: str, session_account: str) -> result[
     let saved = json.encode(OAuthState { nonce: nonce, verifier: verifier, intent: intent, account_id: session_account });
     let put = a.store.eph_put;
     let pr = put(a.store.context, state_key(state), saved, a.cfg.oauth_state_seconds);
-    guard let _p = pr else let e = err_of(pr) {
+    guard let _p = pr else |e| {
         return err(fail(Why.Unavailable, "oauth state not stored: " + e));
     }
     let challenge = encoding.base64url_encode(crypto.sha256(to_bytes(verifier)));
@@ -306,34 +306,34 @@ pub fn google_callback[C](a: Auth[C], state: str, code: str, meta: Meta) -> resu
     }
     let take = a.store.eph_take;
     let tr = take(a.store.context, state_key(state));
-    guard let taken = tr else let e = err_of(tr) {
+    guard let taken = tr else |e| {
         return err(fail(Why.Unavailable, "oauth state unreadable: " + e));
     }
     guard let saved_text = taken else {
         return err(fail(Why.PendingExpired, "oauth state unknown, used or expired"));
     }
     let sr: result[OAuthState, str] = json.decode(saved_text);
-    guard let saved = sr else let e = err_of(sr) {
+    guard let saved = sr else |e| {
         return err(fail(Why.PendingExpired, e));
     }
     let exchange = a.store.google_exchange;
     let xr = exchange(a.store.context, code, saved.verifier, a.cfg.google_redirect_uri);
-    guard let id_token = xr else let e = err_of(xr) {
+    guard let id_token = xr else |e| {
         return err(fail(Why.GoogleFailed, e));
     }
     let cr = check_id_token(a, id_token, saved.nonce, timez.now().unix());
-    guard let claims = cr else let e = err_of(cr) {
+    guard let claims = cr else |e| {
         return err(fail(Why.GoogleFailed, e));
     }
     let email = domain.normalize_email(claims.email ?? "");
     let ir = a.store.identity_owner;
     let owner_r = ir(a.store.context, claims.sub);
-    guard let identity_owner = owner_r else let f = err_of(owner_r) {
+    guard let identity_owner = owner_r else |f| {
         return err(from_store(f));
     }
     let er = a.store.email_owner;
     let email_r = er(a.store.context, email);
-    guard let email_owner = email_r else let f = err_of(email_r) {
+    guard let email_owner = email_r else |f| {
         return err(from_store(f));
     }
     let none_str: opt[str] = none;
@@ -346,14 +346,14 @@ pub fn google_callback[C](a: Auth[C], state: str, code: str, meta: Meta) -> resu
         case domain.GoogleOutcome.LogIn {
             let owner = identity_owner ?? "";
             let ar = account_of(a, owner);
-            guard let account = ar else let f = err_of(ar) {
+            guard let account = ar else |f| {
                 return err(f);
             }
             if !domain.can_sign_in(account.status) {
                 return err(fail(Why.InvalidCredentials, "account cannot sign in"));
             }
             let sr2 = start_session(a, owner, meta);
-            guard let token = sr2 else let f = err_of(sr2) {
+            guard let token = sr2 else |f| {
                 return err(f);
             }
             audit_event(a, owner, "login", meta, "{\"method\":\"google\"}");
@@ -367,7 +367,7 @@ pub fn google_callback[C](a: Auth[C], state: str, code: str, meta: Meta) -> resu
         case domain.GoogleOutcome.Link {
             let link_fn = a.store.link_google;
             let lr = link_fn(a.store.context, saved.account_id, claims.sub, email);
-            guard let _l = lr else let f = err_of(lr) {
+            guard let _l = lr else |f| {
                 return err(from_store(f));
             }
             audit_event(a, saved.account_id, "google_linked", meta, "{}");
@@ -384,14 +384,14 @@ pub fn google_callback[C](a: Auth[C], state: str, code: str, meta: Meta) -> resu
         }
         default {
             let pr = new_token();
-            guard let pending = pr else let e = err_of(pr) {
+            guard let pending = pr else |e| {
                 return err(fail(Why.Unavailable, e));
             }
             let masked = domain.mask_email(email);
             let body = json.encode(PendingGoogle { subject: claims.sub, email: email, email_masked: masked });
             let put = a.store.eph_put;
             let put_r = put(a.store.context, pending_key(pending.value), body, a.cfg.pending_seconds);
-            guard let _p = put_r else let e = err_of(put_r) {
+            guard let _p = put_r else |e| {
                 return err(fail(Why.Unavailable, "pending signup not stored: " + e));
             }
             let out = callback(CallbackKind.Pending, saved.intent);
@@ -413,7 +413,7 @@ pub fn google_complete[C](a: Auth[C], pending_token: str, raw_username: str, hol
     }
     let get = a.store.eph_get;
     let gr = get(a.store.context, pending_key(pending_token));
-    guard let found = gr else let e = err_of(gr) {
+    guard let found = gr else |e| {
         return err(fail(Why.Unavailable, "pending signup unreadable: " + e));
     }
     guard let body = found else {
@@ -427,7 +427,7 @@ pub fn google_complete[C](a: Auth[C], pending_token: str, raw_username: str, hol
         return err(bad);
     }
     let tr = new_token();
-    guard let token = tr else let e = err_of(tr) {
+    guard let token = tr else |e| {
         return err(fail(Why.Unavailable, e));
     }
     let make_id = a.new_id;
@@ -439,7 +439,7 @@ pub fn google_complete[C](a: Auth[C], pending_token: str, raw_username: str, hol
         subject: pending.subject,
         session: new_session(token, a.cfg.session_ttl_seconds, meta)
     });
-    guard let made = cr else let f = err_of(cr) {
+    guard let made = cr else |f| {
         if f.fault == Fault.EmailTaken {
             return err(fail(Why.GoogleEmailInUse, ""));
         }

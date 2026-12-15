@@ -12,7 +12,7 @@ pub gc struct Db {
 
 pub fn open(cfg: zokor.Config) -> result[Db, str] {
     let r = zokor.pg_from_config(cfg);
-    guard let pool = r else let e = err_of(r) {
+    guard let pool = r else |e| {
         return err(e);
     }
     return ok(Db { pool: pool });
@@ -24,7 +24,7 @@ pub fn close(d: Db) {
 
 pub fn reserved_pool(url: str,size: int) -> result[Db,str] {
     let opened=pg.new_pool(url,size);
-    guard let pool=opened else let e=err_of(opened) { return err(e); }
+    guard let pool=opened else |e| { return err(e); }
     return ok(Db { pool:pool });
 }
 
@@ -35,7 +35,7 @@ pub fn pool(d: Db) -> pg.Pool {
 pub fn ping(d: Db, deadline: until) -> result[int, str] {
     let empty_args: [pg.Arg] = [];
     let r: result[[PingRow], str] = zokor.query_all(d.pool, "select 1 as n", empty_args, deadline);
-    guard let _rows = r else let e = err_of(r) {
+    guard let _rows = r else |e| {
         return err(e);
     }
     return ok(0);
@@ -45,7 +45,7 @@ pub fn ping(d: Db, deadline: until) -> result[int, str] {
 pub fn run(d: Db, sql: str, deadline: until) -> result[int, str] {
     let none_args: [pg.Arg] = [];
     let r = pg.pool_query(d.pool, sql, none_args, deadline);
-    guard let _rows = r else let e = err_of(r) {
+    guard let _rows = r else |e| {
         return err(e);
     }
     return ok(0);
@@ -69,7 +69,7 @@ pub fn one_text(d: Db, sql: str, args: [str], deadline: until) -> result[str, st
         push(pargs, pg.arg_text(a));
     }
     let r: result[[TextRow], str] = zokor.query_all(d.pool, sql, pargs, deadline);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     if len(rows) == 0 {
@@ -90,7 +90,7 @@ pub fn lookup_bot_key(d: Db, key_hash: str, deadline: until) -> result[opt[BotKe
         "from bot_api_keys k join accounts a on a.id = k.bot_id " +
         "where k.key_hash = $1 and k.revoked_at is null and a.kind = 'BOT' and a.status = 'ACTIVE'",
         [pg.arg_text(key_hash)], deadline);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     if len(rows) > 0 {

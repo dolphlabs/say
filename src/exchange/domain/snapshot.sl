@@ -33,7 +33,7 @@ pub fn restore(s: Snapshot, capacity: int) -> result[Book, str] {
     if len(s.orders) > capacity || s.last_seq < 0 || len(s.state_hash) != 64 { return err("INVALID_SNAPSHOT"); }
     let decoded = encoding.hex_decode(s.state_hash); guard let digest = decoded else { return err("INVALID_SNAPSHOT"); }
     if len(digest) != 32 || encoding.hex_encode(digest) != s.state_hash { return err("INVALID_SNAPSHOT"); }
-    let created = new_book(s.policy, capacity, s.pairs); guard let b = created else let e = err_of(created) { return err(e); }
+    let created = new_book(s.policy, capacity, s.pairs); guard let b = created else |e| { return err(e); }
     if s.collateral != b.collateral { return err("INVALID_SUPPLY"); }
     let orders: [Order] = []; let scratch_orders: [Order] = [];
     for o in s.orders { push(orders, o); push(scratch_orders, empty_order()); }

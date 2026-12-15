@@ -24,7 +24,7 @@ fn test_public_card_keeps_stats_unknown_and_hides_governance_identity() {
 fn test_dto_preserves_patch_omission_and_explicit_null() {
     let encoded="{\"question\":\"Will Enyimba win?\",\"category_id\":null}";
     let decoded: result[Input,str]=json.decode(encoded);
-    guard let input=decoded else let e=err_of(decoded) { panic(e); }
+    guard let input=decoded else |e| { panic(e); }
     let parsed=zokor.parse(encoded); guard let raw=parsed else { panic("json"); }
     let patched=patch_of(input,raw); guard let p=patched else { panic("patch"); }
     guard let category=p.category_id else { panic("clear omitted"); }

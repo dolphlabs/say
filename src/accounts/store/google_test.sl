@@ -55,7 +55,7 @@ fn forget_fixture_identity(l: Live) {
         "where email = 'g.tester@gmail.com'"
     ] {
         let r = pg.pool_query(l.pool, sql, empty, d);
-        guard let _r = r else let e = err_of(r) { panic(e); }
+        guard let _r = r else |e| { panic(e); }
     }
 }
 
@@ -64,17 +64,17 @@ fn test_should_create_a_verified_granted_account_through_google() {
     forget_fixture_identity(l);
     let a = google_auth(l, "http://127.0.0.1:9/token", 1000000000, true);
     let sr = service.google_start(a, "signup", "");
-    guard let url = sr else let f = err_of(sr) { panic(inspect(f.why)); }
+    guard let url = sr else |f| { panic(inspect(f.why)); }
     let state = state_of(url);
     fix_nonce(l, state, "signup");
     let cr = service.google_callback(a, state, "code", meta_from("10.11.0.1"));
-    guard let cb = cr else let f = err_of(cr) { panic(inspect(f.why) + " " + f.detail); }
+    guard let cb = cr else |f| { panic(inspect(f.why) + " " + f.detail); }
     assert(cb.kind == service.CallbackKind.Pending);
     let name = "gg" + suffix();
     let hr = service.hold_username(a, name, "10.11.0.1");
     guard let hold = hr else { panic("hold"); }
     let done = service.google_complete(a, cb.pending_token, name, hold.hold_id, meta_from("10.11.0.1"));
-    guard let s = done else let f = err_of(done) { panic(inspect(f.why) + " " + f.detail); }
+    guard let s = done else |f| { panic(inspect(f.why) + " " + f.detail); }
     guard let grant = s.grant else { panic("no grant"); }
     assert(grant.amount == 1000);
     assert(s.account.email_verified && s.account.google_linked);
@@ -84,7 +84,7 @@ fn test_should_create_a_verified_granted_account_through_google() {
     guard let _sess = session_of(a, s.session_token) else { panic("no session"); }
 
     let again = service.google_complete(a, cb.pending_token, name, hold.hold_id, meta_from("10.11.0.1"));
-    guard let _x = again else let f = err_of(again) {
+    guard let _x = again else |f| {
         assert(f.why == service.Why.PendingExpired, inspect(f.why));
         return;
     }
@@ -95,13 +95,13 @@ fn test_should_time_out_on_google_cleanly_and_create_nothing() {
     guard let l = live() else { return; }
     let a = google_auth(l, "http://10.255.255.1/token", 300000000, false);
     let sr = service.google_start(a, "signup", "");
-    guard let url = sr else let f = err_of(sr) { panic(inspect(f.why)); }
+    guard let url = sr else |f| { panic(inspect(f.why)); }
     let state = state_of(url);
     let before = count(l.pool, "select count(*)::bigint as n from accounts where kind = $1", "USER");
     let t0 = time.mono();
     let cr = service.google_callback(a, state, "code", meta_from("10.11.0.2"));
     let took_ms = ((time.mono() - t0) as int) / 1000000;
-    guard let _x = cr else let f = err_of(cr) {
+    guard let _x = cr else |f| {
         assert(f.why == service.Why.GoogleFailed, inspect(f.why));
         assert(took_ms < 3000, "timeout took " + to_str(took_ms) + " ms");
         assert(count(l.pool, "select count(*)::bigint as n from accounts where kind = $1", "USER") == before);

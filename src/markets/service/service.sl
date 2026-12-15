@@ -57,7 +57,7 @@ pub fn get[C](s: Markets[C], selector: str, actor: str) -> result[domain.Market,
     }
     let find = s.store.find;
     let r = find(s.store.context, selector, actor);
-    guard let found = r else let f = err_of(r) { return err(f); }
+    guard let found = r else |f| { return err(f); }
     guard let market = found else { return err(failure("NOT_FOUND", "")); }
     return ok(market);
 }
@@ -77,7 +77,7 @@ pub fn refresh[C](s: Markets[C]) -> result[int, str] {
     }
     let read = s.store.snapshot;
     let r = read(s.store.context, s.clock.now().unix_milli());
-    guard let data = r else let e = err_of(r) { mutex_unlock(s.refresh_lock); return err(e); }
+    guard let data = r else |e| { mutex_unlock(s.refresh_lock); return err(e); }
     mutex_lock(s.lock);
     s.generation += 1;
     data.generation = s.generation;
@@ -142,7 +142,7 @@ fn advance_one[C](s: Markets[C],m: domain.Market,now: int) -> result[bool,str] {
     let apply=s.store.mutate;
     let changed=apply(s.store.context,Command { action:"advance",id:m.id,actor_id:"",version:m.version,
         patch:domain.empty_patch(),reason:"scheduled lifecycle",now:now });
-    guard let _m=changed else let f=err_of(changed) {
+    guard let _m=changed else |f| {
         if f.code=="STALE_VERSION" || f.code=="INVALID_TRANSITION" { return ok(false); }
         return err(f.code+": "+f.detail);
     }
@@ -169,7 +169,7 @@ pub fn advance_batch[C](s: Markets[C],rows: [domain.Market],now: int) -> bool {
 
 pub fn trading_state[C](s: Markets[C], id: str) -> result[str, Failed] {
     let r = get(s, id, "");
-    guard let m = r else let f = err_of(r) { return err(f); }
+    guard let m = r else |f| { return err(f); }
     if m.close_at <= s.clock.now().unix_milli() || m.status == "CLOSED" { return ok("CLOSED"); }
     if m.status == "OPEN" || m.status == "SUSPENDED" { return ok(m.status); }
     return ok("NOT_TRADABLE");

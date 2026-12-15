@@ -60,7 +60,7 @@ gc struct QueueClaimRow {
 fn st_admit_order(postgres: Postgres, request: service.AdmissionRequest) -> result[service.AdmissionReceipt, str] {
     let admitted=zokor.transaction(postgres.pool,
         AdmissionArg { postgres:postgres,request:request },admit_order_tx,deadline(postgres));
-    guard let receipt=admitted else let e=err_of(admitted) { return err(runtime_failure(e)); }
+    guard let receipt=admitted else |e| { return err(runtime_failure(e)); }
     return ok(receipt);
 }
 
@@ -73,7 +73,7 @@ fn st_lookup_admission(postgres: Postgres, account_id: str, idem_key: str,
         "left join market_commands c on c.market_id=o.market_id and c.source_key='order:'||i.account_id::text||':'||i.idem_key "+
         "where i.account_id=$1::uuid and i.scope='order' and i.idem_key=$2",
         [pg.arg_text(account_id),pg.arg_text(idem_key)],deadline(postgres));
-    guard let found=rows else let e=err_of(rows) { return err(e); }
+    guard let found=rows else |e| { return err(e); }
     if len(found)==0 {
         let empty:opt[service.AdmissionReceipt]=none;
         return ok(empty);
@@ -91,7 +91,7 @@ fn admit_order_tx(conn: pg.Conn, arg: AdmissionArg) -> result[service.AdmissionR
     let idem_lock=pg.query(conn,
         "select pg_advisory_xact_lock(73103,hashtext($1||':order:'||$2))",
         [pg.arg_text(request.account_id),pg.arg_text(request.idem_key)],deadline(arg.postgres));
-    guard let _idem_lock=idem_lock else let e=err_of(idem_lock) { return err(e); }
+    guard let _idem_lock=idem_lock else |e| { return err(e); }
 
     let existing: result[[IdempotencyRow],str]=zokor.conn_query_all(conn,
         "select i.request_hash,coalesce(i.order_id::text,'') as order_id,coalesce(o.status,'') as status," +
@@ -100,7 +100,7 @@ fn admit_order_tx(conn: pg.Conn, arg: AdmissionArg) -> result[service.AdmissionR
         "left join market_commands c on c.market_id=o.market_id and c.source_key='order:'||i.account_id::text||':'||i.idem_key " +
         "where i.account_id=$1::uuid and i.scope='order' and i.idem_key=$2",
         [pg.arg_text(request.account_id),pg.arg_text(request.idem_key)],deadline(arg.postgres));
-    guard let old_rows=existing else let e=err_of(existing) { return err(e); }
+    guard let old_rows=existing else |e| { return err(e); }
     if len(old_rows)>0 {
         let old=old_rows[0];
         if old.request_hash!=request.intent_hash { return err("IDEMPOTENCY_CONFLICT"); }
@@ -113,25 +113,25 @@ fn admit_order_tx(conn: pg.Conn, arg: AdmissionArg) -> result[service.AdmissionR
     let market_season: result[[MarketSeasonRow],str]=zokor.conn_query_all(conn,
         "select season_id::text as season_id from markets where id=$1::uuid",
         [pg.arg_text(request.market_id)],deadline(arg.postgres));
-    guard let season_rows=market_season else let e=err_of(market_season) { return err(e); }
+    guard let season_rows=market_season else |e| { return err(e); }
     if len(season_rows)!=1 { return err("MARKET_NOT_FOUND"); }
     let season_id=season_rows[0].season_id;
     let season_lock: result[[SeasonAdmissionRow],str]=zokor.conn_query_all(conn,
         "select status,ends_at>clock_timestamp() as active from seasons where id=$1::uuid for share",
         [pg.arg_text(season_id)],deadline(arg.postgres));
-    guard let seasons=season_lock else let e=err_of(season_lock) { return err(e); }
+    guard let seasons=season_lock else |e| { return err(e); }
     if len(seasons)!=1 || seasons[0].status!="ACTIVE" || !seasons[0].active {
         return err("SEASON_NOT_ACTIVE");
     }
     let no_args: [pg.Arg]=[];
     let halt_lock: result[[HaltAdmissionRow],str]=zokor.conn_query_all(conn,
         "select halted from trading_halt where id=1 for share",no_args,deadline(arg.postgres));
-    guard let halt_rows=halt_lock else let e=err_of(halt_lock) { return err(e); }
+    guard let halt_rows=halt_lock else |e| { return err(e); }
     if len(halt_rows)!=1 || halt_rows[0].halted { return err("TRADING_HALTED"); }
     let account: result[[AccountAdmissionRow],str]=zokor.conn_query_all(conn,
         "select status,lower(kind) as kind from accounts where id=$1::uuid",
         [pg.arg_text(request.account_id)],deadline(arg.postgres));
-    guard let accounts=account else let e=err_of(account) { return err(e); }
+    guard let accounts=account else |e| { return err(e); }
     if len(accounts)!=1 || accounts[0].status!="ACTIVE" || accounts[0].kind!=request.order.owner_kind {
         return err("ACCOUNT_DISABLED");
     }
@@ -143,7 +143,7 @@ fn admit_order_tx(conn: pg.Conn, arg: AdmissionArg) -> result[service.AdmissionR
         "from markets m join market_owners o on o.market_id=m.id and o.epoch=m.owner_epoch " +
         "join runtime_nodes n on n.id=o.node_id where m.id=$1::uuid",
         [pg.arg_text(request.market_id)],deadline(arg.postgres));
-    guard let market_rows=market else let e=err_of(market) { return err(e); }
+    guard let market_rows=market else |e| { return err(e); }
     if len(market_rows)!=1 { return err("MARKET_DEGRADED"); }
     let facts=market_rows[0];
     if facts.status=="SUSPENDED" { return err("MARKET_SUSPENDED"); }
@@ -172,20 +172,20 @@ fn admit_order_tx(conn: pg.Conn, arg: AdmissionArg) -> result[service.AdmissionR
         "insert into idempotency_records(account_id,scope,idem_key,request_hash,state) " +
         "values($1::uuid,'order',$2,$3,'PENDING')",
         [pg.arg_text(request.account_id),pg.arg_text(request.idem_key),pg.arg_text(request.intent_hash)],deadline(arg.postgres));
-    guard let _claim=claim else let e=err_of(claim) { return err(e); }
+    guard let _claim=claim else |e| { return err(e); }
 
     let reservation: result[[QueueClaimRow],str]=zokor.conn_query_all(conn,
         "select command_ref::text as command_ref,bucket::integer as bucket,existing " +
         "from say_runtime_reserve($1::uuid,$2::uuid,'Place',$3,$4)",
         [pg.arg_text(request.market_id),pg.arg_text(request.command_ref),pg.arg_text(request.source_key),
          pg.arg_int(request.bucket_start)],deadline(arg.postgres));
-    guard let claims=reservation else let e=err_of(reservation) { return err(e); }
+    guard let claims=reservation else |e| { return err(e); }
     if len(claims)!=1 || claims[0].existing { return err("QUEUE_COMMAND_ALREADY_EXISTS"); }
 
     let holds=ledger_store.reserve_order_holds(conn,request.order.owner_kind,request.account_id,season_id,
         request.market_id,request.order_id,request.order.outcome,request.order.sedi_original,
         request.order.shares_original,deadline(arg.postgres));
-    guard let hold_ids=holds else let e=err_of(holds) { return err(e); }
+    guard let hold_ids=holds else |e| { return err(e); }
     order.sedi_hold_id=hold_ids.sedi_hold_id;
     order.share_hold_id=hold_ids.share_hold_id;
 
@@ -200,7 +200,7 @@ fn admit_order_tx(conn: pg.Conn, arg: AdmissionArg) -> result[service.AdmissionR
          pg.arg_text(order.tif),pg.arg_text(season_id),pg.arg_text(order.owner_kind),pg.arg_text(order.owner_group),
          pg.arg_text(order.sedi_hold_id),pg.arg_text(order.share_hold_id),pg.arg_int(order.sedi_original),
          pg.arg_int(order.shares_original),pg.arg_text(request.original_intent)],deadline(arg.postgres));
-    guard let _inserted=inserted else let e=err_of(inserted) { return err(e); }
+    guard let _inserted=inserted else |e| { return err(e); }
 
     let command=core.Command {
         kind:"Place",seq:0,ref:request.command_ref,order:order,order_id:"",
@@ -210,11 +210,11 @@ fn admit_order_tx(conn: pg.Conn, arg: AdmissionArg) -> result[service.AdmissionR
         "select say_runtime_enqueue($1::uuid,$2::uuid,'Place',$3::uuid,$4,$5::jsonb)",
         [pg.arg_text(request.market_id),pg.arg_text(request.command_ref),pg.arg_text(request.order_id),
          pg.arg_text(request.source_key),pg.arg_text(json.encode(command))],deadline(arg.postgres));
-    guard let _queued=queued else let e=err_of(queued) { return err(e); }
+    guard let _queued=queued else |e| { return err(e); }
     let linked=pg.query(conn,
         "update idempotency_records set order_id=$3::uuid where account_id=$1::uuid and scope='order' and idem_key=$2",
         [pg.arg_text(request.account_id),pg.arg_text(request.idem_key),pg.arg_text(request.order_id)],deadline(arg.postgres));
-    guard let _linked=linked else let e=err_of(linked) { return err(e); }
+    guard let _linked=linked else |e| { return err(e); }
     return ok(service.AdmissionReceipt {
         order_id:request.order_id,command_ref:request.command_ref,status:"ADMITTED",existing:false
     });

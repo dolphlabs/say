@@ -70,6 +70,6 @@ fn save(c: pg.Conn, m: domain.Market, create: bool, expected: int, d: until) -> 
         sql = "insert into markets (id, slug, question, category_id, season_id, resolution_source_id, open_at, close_at, resolve_by, redemption_units, min_price, max_price, tick, max_order_qty, fee_units, min_order_notional, liquidity_request, featured_rank, opening_price, status, version, terms_version, terms_hash, created_by, submitted_by, approved_by, created_at, updated_at, opened_at, closed_at, suspended_at, suspend_reason, status_note, rules) select r.id, r.slug, r.question, r.category_id, r.season_id, r.resolution_source_id, r.open_at, r.close_at, r.resolve_by, r.redemption_units, r.min_price, r.max_price, r.tick, r.max_order_qty, r.fee_units, r.min_order_notional, r.liquidity_request, r.featured_rank, r.opening_price, r.status, r.version, r.terms_version, r.terms_hash, r.created_by, r.submitted_by, r.approved_by, r.created_at, r.updated_at, r.opened_at, r.closed_at, r.suspended_at, r.suspend_reason, r.status_note, r.rules from jsonb_populate_record(null::markets,$1::jsonb) r where r.id=$2::uuid and $3::bigint=0 returning id::text as id";
     }
     let r: result[[IdRow], str] = zokor.conn_query_all(c, sql, args, d);
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     return ok(len(rows) == 1);
 }

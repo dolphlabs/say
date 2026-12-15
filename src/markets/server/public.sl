@@ -49,7 +49,7 @@ fn detail_json(m: domain.Market,data: markets.Snapshot,now: int) -> zokor.Json {
 
 fn categories(c: zokor.Ctx[app.App]) -> http.Response {
     let r=markets.snapshot(c.state.markets);
-    guard let data=r else let f=err_of(r) { return failure(c,f); }
+    guard let data=r else |f| { return failure(c,f); }
     let counts: map[str]int={};
     for m in data.ordered_new {
         if m.status=="OPEN" && m.close_at>c.state.markets.clock.now().unix_milli() { let count=0; if has(counts,m.category_id) { count=counts[m.category_id]; } counts[m.category_id]=count+1; }
@@ -79,7 +79,7 @@ fn public_list(c: zokor.Ctx[app.App]) -> http.Response {
         if wanted<1 || skip<0 { return zokor.respond(c.errors,"BAD_REQUEST",c.request_id); }
     }
     let sr=markets.generation(c.state.markets,wanted);
-    guard let data=sr else let f=err_of(sr) { return failure(c,f); }
+    guard let data=sr else |f| { return failure(c,f); }
     let rows=markets.browse(data,category,filter,status,"");
     let items=zokor.jarr();
     let index=skip;
@@ -92,14 +92,14 @@ fn public_list(c: zokor.Ctx[app.App]) -> http.Response {
 
 fn detail(c: zokor.Ctx[app.App]) -> http.Response {
     let r=markets.snapshot(c.state.markets);
-    guard let data=r else let f=err_of(r) { return failure(c,f); }
+    guard let data=r else |f| { return failure(c,f); }
     guard let m=markets.public_market(data,c.param("selector")) else { return zokor.respond(c.errors,"NOT_FOUND",c.request_id); }
     return zokor.ok_json(detail_json(m,data,c.state.markets.clock.now().unix_milli()).render());
 }
 
 fn featured(c: zokor.Ctx[app.App]) -> http.Response {
     let r=markets.snapshot(c.state.markets);
-    guard let data=r else let f=err_of(r) { return failure(c,f); }
+    guard let data=r else |f| { return failure(c,f); }
     let selected: opt[domain.Market]=none;
     for m in data.ordered_new {
         if m.status!="OPEN" || m.close_at<=c.state.markets.clock.now().unix_milli() { continue; }
@@ -115,7 +115,7 @@ fn search(c: zokor.Ctx[app.App]) -> http.Response {
     let term=strings.trim(c.query("q"));
     if domain.unicode_length(term)<2 || domain.unicode_length(term)>140 { return zokor.respond(c.errors,"BAD_REQUEST",c.request_id); }
     let r=markets.snapshot(c.state.markets);
-    guard let data=r else let f=err_of(r) { return failure(c,f); }
+    guard let data=r else |f| { return failure(c,f); }
     let items=zokor.jarr();
     for m in markets.browse(data,"","new","all",term) {
         items.add(card(m,data,c.state.markets.clock.now().unix_milli()));

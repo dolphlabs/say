@@ -32,7 +32,7 @@ fn quote_intent() -> Intent {
 }
 fn test_market_buy_cap_reservation_fits_budget_even_when_depth_is_cheaper() {
     let view=quote_view(); view.asks=[ViewLevel { yes_price:10,qty:100 }];
-    let normalized=normalize(quote_intent(),quote_policy(100),view,1000,1000); guard let order=normalized else let f=err_of(normalized) { panic(f.code); }
+    let normalized=normalize(quote_intent(),quote_policy(100),view,1000,1000); guard let order=normalized else |f| { panic(f.code); }
     assert(order.limit==13 && order.qty==7 && order.qty*order.limit+1<=101 && (order.estimated_principal ?? 0)==70 && order.tif=="IOC");
 }
 fn test_no_buy_and_no_sell_use_opposite_yes_depth() {

@@ -17,7 +17,7 @@ fn command(s: Store, args: [str]) -> result[redis.Reply, str] {
     }
     let d = redis_deadline(s);
     let cr = redis.acquire(pool, d);
-    guard let conn = cr else let e = err_of(cr) {
+    guard let conn = cr else |e| {
         return err(e);
     }
     let parts: [bytes] = [];
@@ -38,7 +38,7 @@ fn bulk_text(r: redis.Reply) -> opt[str] {
 
 fn st_eph_put_nx(s: Store, key: str, val: str, secs: int) -> result[bool, str] {
     let r = command(s, ["SET", key, val, "NX", "EX", to_str(secs)]);
-    guard let reply = r else let e = err_of(r) {
+    guard let reply = r else |e| {
         return err(e);
     }
     return ok(reply.text == "OK");
@@ -46,7 +46,7 @@ fn st_eph_put_nx(s: Store, key: str, val: str, secs: int) -> result[bool, str] {
 
 fn st_eph_put(s: Store, key: str, val: str, secs: int) -> result[bool, str] {
     let r = command(s, ["SET", key, val, "EX", to_str(secs)]);
-    guard let reply = r else let e = err_of(r) {
+    guard let reply = r else |e| {
         return err(e);
     }
     return ok(reply.text == "OK");
@@ -54,7 +54,7 @@ fn st_eph_put(s: Store, key: str, val: str, secs: int) -> result[bool, str] {
 
 fn st_eph_get(s: Store, key: str) -> result[opt[str], str] {
     let r = command(s, ["GET", key]);
-    guard let reply = r else let e = err_of(r) {
+    guard let reply = r else |e| {
         return err(e);
     }
     return ok(bulk_text(reply));
@@ -64,7 +64,7 @@ fn st_eph_get(s: Store, key: str) -> result[opt[str], str] {
 // used exactly once even when two requests race for it.
 fn st_eph_take(s: Store, key: str) -> result[opt[str], str] {
     let r = command(s, ["GETDEL", key]);
-    guard let reply = r else let e = err_of(r) {
+    guard let reply = r else |e| {
         return err(e);
     }
     return ok(bulk_text(reply));
@@ -79,7 +79,7 @@ fn st_eph_drop(s: Store, keys: [str]) -> result[int, str] {
         push(args, k);
     }
     let r = command(s, args);
-    guard let reply = r else let e = err_of(r) {
+    guard let reply = r else |e| {
         return err(e);
     }
     return ok(reply.num);
@@ -89,11 +89,11 @@ fn st_eph_drop(s: Store, keys: [str]) -> result[int, str] {
 // between the two never leaves a counter without an expiry.
 fn st_eph_hit(s: Store, key: str, window: int) -> result[int, str] {
     let first = command(s, ["SET", key, "0", "NX", "EX", to_str(window)]);
-    guard let _f = first else let e = err_of(first) {
+    guard let _f = first else |e| {
         return err(e);
     }
     let r = command(s, ["INCR", key]);
-    guard let reply = r else let e = err_of(r) {
+    guard let reply = r else |e| {
         return err(e);
     }
     return ok(reply.num);

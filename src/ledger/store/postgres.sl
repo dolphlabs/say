@@ -68,12 +68,12 @@ gc struct GotRow {
 fn st_lease_try(p: Postgres, key: int) -> result[opt[int], str] {
     let none_id: opt[int] = none;
     let cr = pg.acquire(p.pool, deadline(p));
-    guard let conn = cr else let e = err_of(cr) {
+    guard let conn = cr else |e| {
         return err(e);
     }
     let r: result[[GotRow], str] = zokor.conn_query_all(conn, "select pg_try_advisory_lock($1) as got",
                                                        [pg.arg_int(key)], deadline(p));
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         pg.close(conn);
         pg.release(p.pool, conn);
         return err(e);

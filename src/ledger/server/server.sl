@@ -49,7 +49,7 @@ fn season_json(v: ledger.SeasonView) -> zokor.Json {
 
 fn current(c: zokor.Ctx[app.App]) -> http.Response {
     let r = ledger.current_season(c.state.ledger);
-    guard let found = r else let f = err_of(r) {
+    guard let found = r else |f| {
         return failure(c, f);
     }
     guard let v = found else {
@@ -60,7 +60,7 @@ fn current(c: zokor.Ctx[app.App]) -> http.Response {
 
 fn by_ordinal(c: zokor.Ctx[app.App]) -> http.Response {
     let r = ledger.season(c.state.ledger, c.param_int("ordinal", 0));
-    guard let v = r else let f = err_of(r) {
+    guard let v = r else |f| {
         return failure(c, f);
     }
     let body = season_json(v).set_bool("finalized", v.finalized);
@@ -85,11 +85,11 @@ fn balance_json(b: ledger.Balance) -> zokor.Json {
 
 fn balance(c: zokor.Ctx[app.App]) -> http.Response {
     let sel = ledger.season_selector(c.query("season"));
-    guard let ordinal = sel else let f = err_of(sel) {
+    guard let ordinal = sel else |f| {
         return failure(c, f);
     }
     let r = ledger.balance(c.state.ledger, c.local("account_id"), ordinal);
-    guard let b = r else let f = err_of(r) {
+    guard let b = r else |f| {
         return failure(c, f);
     }
     return zokor.no_store(zokor.ok_json(balance_json(b).render()));
@@ -130,11 +130,11 @@ fn item_json(it: ledger.LedgerItem) -> zokor.Json {
 
 fn ledger_page(c: zokor.Ctx[app.App]) -> http.Response {
     let sel = ledger.season_selector(c.query("season"));
-    guard let ordinal = sel else let f = err_of(sel) {
+    guard let ordinal = sel else |f| {
         return failure(c, f);
     }
     let r = ledger.ledger_page(c.state.ledger, c.local("account_id"), ordinal, c.query("cursor"), c.query_int("limit", 50));
-    guard let page = r else let f = err_of(r) {
+    guard let page = r else |f| {
         return failure(c, f);
     }
     let items = zokor.jarr();
@@ -152,7 +152,7 @@ fn ledger_page(c: zokor.Ctx[app.App]) -> http.Response {
 
 fn summary(c: zokor.Ctx[app.App]) -> http.Response {
     let r = ledger.summary(c.state.ledger, c.local("account_id"));
-    guard let s = r else let f = err_of(r) {
+    guard let s = r else |f| {
         return failure(c, f);
     }
     let body = zokor.jobj();
@@ -190,11 +190,11 @@ fn recon_json(run: ledger.ReconRun) -> zokor.Json {
 
 fn recon_latest(c: zokor.Ctx[app.App]) -> http.Response {
     let r = ledger.latest_recon(c.state.ledger);
-    guard let found = r else let f = err_of(r) {
+    guard let found = r else |f| {
         return failure(c, f);
     }
     let hr = ledger.halt_state(c.state.ledger);
-    guard let halt = hr else let f = err_of(hr) {
+    guard let halt = hr else |f| {
         return failure(c, f);
     }
     let body = zokor.jobj().set("trading_halted", zokor.jobj().set_bool("halted", halt.halted)
@@ -209,7 +209,7 @@ fn recon_latest(c: zokor.Ctx[app.App]) -> http.Response {
 
 fn recon_run(c: zokor.Ctx[app.App]) -> http.Response {
     let r = ledger.request_recon(c.state.ledger, c.local("account_id"));
-    guard let id = r else let f = err_of(r) {
+    guard let id = r else |f| {
         return failure(c, f);
     }
     return zokor.accepted(zokor.jobj().set_str("run_id", id).render());
@@ -217,11 +217,11 @@ fn recon_run(c: zokor.Ctx[app.App]) -> http.Response {
 
 fn clear_halt(c: zokor.Ctx[app.App]) -> http.Response {
     let dr: result[ClearHaltDto, http.Response] = zokor.dto(c);
-    guard let body = dr else let bad = err_of(dr) {
+    guard let body = dr else |bad| {
         return bad;
     }
     let r = ledger.clear_halt(c.state.ledger, c.local("account_id"), body.reason);
-    guard let _ok = r else let f = err_of(r) {
+    guard let _ok = r else |f| {
         return failure(c, f);
     }
     return zokor.no_content();

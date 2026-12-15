@@ -39,25 +39,25 @@ let cfg = zokor.load_config();
 let settings = config.settings_from(cfg);
 let checked = zokor.check(cfg);
 
-guard let _ok = checked else let e = err_of(checked) {
+guard let _ok = checked else |e| {
     println(e);
     exit(2);
 }
 
 let opened_db = db.open(cfg);
-guard let d = opened_db else let e = err_of(opened_db) {
+guard let d = opened_db else |e| {
     println("cannot open database: " + e);
     exit(1);
 }
 
 let opened_cache = cache.open(cfg);
-guard let c = opened_cache else let e = err_of(opened_cache) {
+guard let c = opened_cache else |e| {
     println("cannot open cache: " + e);
     exit(1);
 }
 
 let built = app.build(settings, d, c);
-guard let state = built else let e = err_of(built) {
+guard let state = built else |e| {
     println("cannot start: " + e);
     exit(1);
 }

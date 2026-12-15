@@ -57,7 +57,7 @@ fn test_profile_service_caching_and_lookup() {
     let svc = new_service(st);
 
     let res = get_profile(svc, "kemi.calls", "https://say.it", 1000);
-    guard let outcome = res else let e = err_of(res) { panic(e); }
+    guard let outcome = res else |e| { panic(e); }
     assert(outcome.status == "FOUND");
     guard let prof = outcome.profile else { panic("expected profile"); }
     assert(prof.username == "kemi.calls");
@@ -67,6 +67,6 @@ fn test_profile_service_caching_and_lookup() {
 
     // From cache
     let cached_res = get_profile(svc, "kemi.calls", "https://say.it", 2000);
-    guard let c_out = cached_res else let e = err_of(cached_res) { panic(e); }
+    guard let c_out = cached_res else |e| { panic(e); }
     assert(c_out.status == "FOUND");
 }

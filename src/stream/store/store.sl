@@ -95,7 +95,7 @@ fn store_read_market_stream(s: PostgresRedisStore, market_id: str, last_id: str,
     }
     let d = deadline_of(block_ms + 2000);
     let cr = redis.acquire(pool, d);
-    guard let conn = cr else let e = err_of(cr) {
+    guard let conn = cr else |e| {
         return err(e);
     }
     let stream_key = "stream:market:" + market_id;
@@ -108,7 +108,7 @@ fn store_read_market_stream(s: PostgresRedisStore, market_id: str, last_id: str,
     let r = redis.xread(conn, [stream_key], [start_id], opt_blk, opt_cnt, d);
     redis.release(pool, conn);
 
-    guard let opt_reads = r else let e = err_of(r) {
+    guard let opt_reads = r else |e| {
         return err(e);
     }
     guard let reads = opt_reads else {
@@ -130,7 +130,7 @@ fn store_read_shard_stream(s: PostgresRedisStore, shard: int, last_id: str, coun
     }
     let d = deadline_of(block_ms + 2000);
     let cr = redis.acquire(pool, d);
-    guard let conn = cr else let e = err_of(cr) {
+    guard let conn = cr else |e| {
         return err(e);
     }
     let stream_key = "stream:private:" + to_str(shard);
@@ -143,7 +143,7 @@ fn store_read_shard_stream(s: PostgresRedisStore, shard: int, last_id: str, coun
     let r = redis.xread(conn, [stream_key], [start_id], opt_blk, opt_cnt, d);
     redis.release(pool, conn);
 
-    guard let opt_reads = r else let e = err_of(r) {
+    guard let opt_reads = r else |e| {
         return err(e);
     }
     guard let reads = opt_reads else {
@@ -165,7 +165,7 @@ fn store_read_session_revocations(s: PostgresRedisStore, last_id: str, count: in
     }
     let d = deadline_of(block_ms + 2000);
     let cr = redis.acquire(pool, d);
-    guard let conn = cr else let e = err_of(cr) {
+    guard let conn = cr else |e| {
         return err(e);
     }
     let stream_key = "stream:sessions";
@@ -178,7 +178,7 @@ fn store_read_session_revocations(s: PostgresRedisStore, last_id: str, count: in
     let r = redis.xread(conn, [stream_key], [start_id], opt_blk, opt_cnt, d);
     redis.release(pool, conn);
 
-    guard let opt_reads = r else let e = err_of(r) {
+    guard let opt_reads = r else |e| {
         return err(e);
     }
     guard let reads = opt_reads else {
@@ -213,7 +213,7 @@ fn store_get_book_view(s: PostgresRedisStore, market_id: str) -> result[opt[serv
     }
 
     let decoded: result[JsonBookView, str] = json.decode(payload);
-    guard let v = decoded else let e = err_of(decoded) {
+    guard let v = decoded else |e| {
         return err("view decode error: " + e);
     }
 
@@ -252,7 +252,7 @@ fn store_get_market_stats(s: PostgresRedisStore) -> result[[service.CardStatItem
         no_args,
         d
     );
-    guard let rows = qr else let e = err_of(qr) {
+    guard let rows = qr else |e| {
         return err(e);
     }
     let out: [service.CardStatItem] = [];
@@ -278,7 +278,7 @@ fn store_is_session_valid(s: PostgresRedisStore, session_id: str) -> result[bool
         [pg.arg_text(session_id)],
         d
     );
-    guard let rows = qr else let e = err_of(qr) {
+    guard let rows = qr else |e| {
         return err(e);
     }
     return ok(len(rows) > 0);

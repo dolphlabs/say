@@ -36,10 +36,10 @@ pub fn has_recent_totp[C](a: Auth[C], session_id: str, account_id: str) -> bool 
 
 pub fn enroll_totp[C](a: Auth[C], account_id: str, username: str) -> result[TotpEnrollResult, str] {
     let st_r = get_settings_store(a);
-    guard let st = st_r else let e = err_of(st_r) { return err(e); }
+    guard let st = st_r else |e| { return err(e); }
 
     let sec_r = domain.generate_totp_secret();
-    guard let secret = sec_r else let e = err_of(sec_r) { return err(e); }
+    guard let secret = sec_r else |e| { return err(e); }
 
     let b32 = domain.base32_encode(secret);
     let hex_secret = encoding.hex_encode(secret);
@@ -47,7 +47,7 @@ pub fn enroll_totp[C](a: Auth[C], account_id: str, username: str) -> result[Totp
 
     let save_f = st.save_pending_totp;
     let r = save_f(st.context, account_id, hex_secret);
-    guard let _ok = r else let e = err_of(r) { return err(e); }
+    guard let _ok = r else |e| { return err(e); }
 
     return ok(TotpEnrollResult {
         secret_b32: b32,
@@ -57,7 +57,7 @@ pub fn enroll_totp[C](a: Auth[C], account_id: str, username: str) -> result[Totp
 
 pub fn verify_totp[C](a: Auth[C], account_id: str, session_id: str, code: str, now_sec: int) -> result[bool, str] {
     let st_r = get_settings_store(a);
-    guard let st = st_r else let e = err_of(st_r) { return err(e); }
+    guard let st = st_r else |e| { return err(e); }
 
     // 1. Check pending_totp first
     let load_p_f = st.load_pending_totp;
@@ -71,7 +71,7 @@ pub fn verify_totp[C](a: Auth[C], account_id: str, session_id: str, code: str, n
             }
             let act_f = st.activate_totp;
             let act_r = act_f(st.context, account_id, hex_sec, step, session_id);
-            guard let _ok = act_r else let e = err_of(act_r) { return err(e); }
+            guard let _ok = act_r else |e| { return err(e); }
             return ok(true);
         }
     }
@@ -79,7 +79,7 @@ pub fn verify_totp[C](a: Auth[C], account_id: str, session_id: str, code: str, n
     // 2. Check active account_totp
     let load_a_f = st.load_account_totp;
     let a_r = load_a_f(st.context, account_id);
-    guard let opt_row = a_r else let e = err_of(a_r) { return err(e); }
+    guard let opt_row = a_r else |e| { return err(e); }
     guard let row = opt_row else {
         return err("NO_PENDING_OR_ACTIVE_2FA");
     }
@@ -92,17 +92,17 @@ pub fn verify_totp[C](a: Auth[C], account_id: str, session_id: str, code: str, n
 
     let step_up_f = st.record_totp_step_up;
     let su_r = step_up_f(st.context, account_id, step, session_id);
-    guard let _ok = su_r else let e = err_of(su_r) { return err(e); }
+    guard let _ok = su_r else |e| { return err(e); }
     return ok(true);
 }
 
 pub fn disable_totp[C](a: Auth[C], account_id: str, code: str, now_sec: int) -> result[bool, str] {
     let st_r = get_settings_store(a);
-    guard let st = st_r else let e = err_of(st_r) { return err(e); }
+    guard let st = st_r else |e| { return err(e); }
 
     let load_a_f = st.load_account_totp;
     let a_r = load_a_f(st.context, account_id);
-    guard let opt_row = a_r else let e = err_of(a_r) { return err(e); }
+    guard let opt_row = a_r else |e| { return err(e); }
     guard let row = opt_row else {
         return err("2FA_NOT_ENROLLED");
     }
@@ -115,18 +115,18 @@ pub fn disable_totp[C](a: Auth[C], account_id: str, code: str, now_sec: int) -> 
 
     let del_f = st.delete_totp;
     let del_r = del_f(st.context, account_id);
-    guard let _ok = del_r else let e = err_of(del_r) { return err(e); }
+    guard let _ok = del_r else |e| { return err(e); }
     return ok(true);
 }
 
 pub fn change_username[C](a: Auth[C], account_id: str, old_username: str, new_username: str, now_ms: int) -> result[bool, str] {
     let st_r = get_settings_store(a);
-    guard let st = st_r else let e = err_of(st_r) { return err(e); }
+    guard let st = st_r else |e| { return err(e); }
 
     // 1. Check season window (first 72h)
     let w_f = st.get_season_window;
     let w_r = w_f(st.context);
-    guard let opt_w = w_r else let e = err_of(w_r) { return err(e); }
+    guard let opt_w = w_r else |e| { return err(e); }
     guard let win = opt_w else {
         return err("USERNAME_CHANGE_WINDOW_CLOSED");
     }
@@ -139,7 +139,7 @@ pub fn change_username[C](a: Auth[C], account_id: str, old_username: str, new_us
     // 2. Check once per season
     let hist_f = st.has_username_history_in_season;
     let h_r = hist_f(st.context, account_id, win.season_id);
-    guard let has_changed = h_r else let e = err_of(h_r) { return err(e); }
+    guard let has_changed = h_r else |e| { return err(e); }
     if has_changed {
         return err("USERNAME_ALREADY_CHANGED_THIS_SEASON");
     }
@@ -147,16 +147,16 @@ pub fn change_username[C](a: Auth[C], account_id: str, old_username: str, new_us
     // 3. Execute change
     let chg_f = st.change_username;
     let chg_r = chg_f(st.context, account_id, win.season_id, old_username, new_username);
-    guard let _ok = chg_r else let e = err_of(chg_r) { return err(e); }
+    guard let _ok = chg_r else |e| { return err(e); }
     return ok(true);
 }
 
 pub fn request_email_change[C](a: Auth[C], account_id: str, new_email: str) -> result[EmailChangeRequested, str] {
     let st_r = get_settings_store(a);
-    guard let st = st_r else let e = err_of(st_r) { return err(e); }
+    guard let st = st_r else |e| { return err(e); }
 
     let rb = crypto.rand(16);
-    guard let b = rb else let e = err_of(rb) { return err(e); }
+    guard let b = rb else |e| { return err(e); }
     let token = encoding.hex_encode(b);
     let token_hash = crypto.sha256(to_bytes(token));
 
@@ -171,7 +171,7 @@ pub fn request_email_change[C](a: Auth[C], account_id: str, new_email: str) -> r
 
     let req_f = st.request_email_change;
     let r = req_f(st.context, account_id, new_email, token_hash, code_hash);
-    guard let _ok = r else let e = err_of(r) { return err(e); }
+    guard let _ok = r else |e| { return err(e); }
 
     return ok(EmailChangeRequested {
         token: token,
@@ -181,21 +181,21 @@ pub fn request_email_change[C](a: Auth[C], account_id: str, new_email: str) -> r
 
 pub fn verify_email_change[C](a: Auth[C], account_id: str, token: str, code: str) -> result[EmailChangedResult, str] {
     let st_r = get_settings_store(a);
-    guard let st = st_r else let e = err_of(st_r) { return err(e); }
+    guard let st = st_r else |e| { return err(e); }
 
     let token_hash = crypto.sha256(to_bytes(token));
     let code_hash = crypto.sha256(to_bytes(code));
 
     let ver_f = st.verify_email_change;
     let ver_r = ver_f(st.context, token_hash, account_id, code_hash);
-    guard let opt_row = ver_r else let e = err_of(ver_r) { return err(e); }
+    guard let opt_row = ver_r else |e| { return err(e); }
     guard let row = opt_row else {
         return err("INVALID_CODE");
     }
 
     let apply_f = st.apply_email_change;
     let apply_r = apply_f(st.context, account_id, row.new_email);
-    guard let revoked = apply_r else let e = err_of(apply_r) { return err(e); }
+    guard let revoked = apply_r else |e| { return err(e); }
 
     return ok(EmailChangedResult {
         old_email: row.old_email,
@@ -206,7 +206,7 @@ pub fn verify_email_change[C](a: Auth[C], account_id: str, token: str, code: str
 
 pub fn find_account_id_by_username[C](a: Auth[C], username: str) -> result[opt[str], str] {
     let st_r = get_settings_store(a);
-    guard let st = st_r else let e = err_of(st_r) { return err(e); }
+    guard let st = st_r else |e| { return err(e); }
     let f = st.find_account_id_by_username;
     return f(st.context, username);
 }
@@ -214,23 +214,23 @@ pub fn find_account_id_by_username[C](a: Auth[C], username: str) -> result[opt[s
 
 pub fn revoke_role[C](a: Auth[C], account_id: str, role: str) -> result[bool, str] {
     let st_r = get_settings_store(a);
-    guard let st = st_r else let e = err_of(st_r) { return err(e); }
+    guard let st = st_r else |e| { return err(e); }
     let f = st.revoke_role_direct;
     return f(st.context, account_id, role);
 }
 
 pub fn request_deletion[C](a: Auth[C], account_id: str) -> result[bool, str] {
     let st_r = get_settings_store(a);
-    guard let st = st_r else let e = err_of(st_r) { return err(e); }
+    guard let st = st_r else |e| { return err(e); }
     let r = (st.begin_deletion)(st.context, account_id);
-    guard let hashes = r else let e = err_of(r) { return err(e); }
+    guard let hashes = r else |e| { return err(e); }
     forget_sessions(a, hashes);
     return ok(true);
 }
 
 pub fn deleting_accounts[C](a: Auth[C], limit: int) -> result[[str], str] {
     let st_r = get_settings_store(a);
-    guard let st = st_r else let e = err_of(st_r) { return err(e); }
+    guard let st = st_r else |e| { return err(e); }
     return (st.deleting_accounts)(st.context, limit);
 }
 
@@ -238,9 +238,9 @@ pub fn deleting_accounts[C](a: Auth[C], limit: int) -> result[[str], str] {
 // and unguessable, so it never collides and reveals nothing.
 pub fn finish_deletion[C](a: Auth[C], account_id: str) -> result[bool, str] {
     let st_r = get_settings_store(a);
-    guard let st = st_r else let e = err_of(st_r) { return err(e); }
+    guard let st = st_r else |e| { return err(e); }
     let rb = crypto.rand(8);
-    guard let b = rb else let e = err_of(rb) { return err(e); }
+    guard let b = rb else |e| { return err(e); }
     return (st.anonymise_account)(st.context, account_id, "deleted_" + encoding.hex_encode(b));
 }
 
@@ -257,16 +257,16 @@ pub fn set_avatar[C](a: Auth[C], account_id: str, public_id: str, version: str, 
     if !domain.avatars_enabled(a.cfg.avatars) { return err("AVATARS_DISABLED"); }
     if !domain.upload_response_valid(a.cfg.avatars, account_id, public_id, version, signature) { return err("AVATAR_INVALID"); }
     let st_r = get_settings_store(a);
-    guard let st = st_r else let e = err_of(st_r) { return err(e); }
+    guard let st = st_r else |e| { return err(e); }
     let url = domain.avatar_url(a.cfg.avatars, account_id, version);
     let r = (st.set_avatar_url)(st.context, account_id, some(url));
-    guard let _ok = r else let e = err_of(r) { return err(e); }
+    guard let _ok = r else |e| { return err(e); }
     return ok(url);
 }
 
 pub fn remove_avatar[C](a: Auth[C], account_id: str) -> result[bool, str] {
     let st_r = get_settings_store(a);
-    guard let st = st_r else let e = err_of(st_r) { return err(e); }
+    guard let st = st_r else |e| { return err(e); }
     let none_url: opt[str] = none;
     return (st.set_avatar_url)(st.context, account_id, none_url);
 }

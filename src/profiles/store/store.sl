@@ -56,7 +56,7 @@ pub fn find_user(s: PostgresProfileStore, raw_username: str) -> result[ports.Acc
         "order by s.starts_at desc limit 1), '') as joined_season " +
         "from accounts a where lower(a.username) = lower($1)",
         [pg.arg_text(raw_username)], pr_dl());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) > 0 {
         let row = rows[0];
         return ok(ports.AccountLookup {
@@ -80,7 +80,7 @@ pub fn find_user(s: PostgresProfileStore, raw_username: str) -> result[ports.Acc
         "where lower(uh.old_username) = lower($1) and ur.reserved_until > now() " +
         "order by uh.changed_at desc limit 1",
         [pg.arg_text(raw_username)], pr_dl());
-    guard let h_rows = rh else let e = err_of(rh) { return err(e); }
+    guard let h_rows = rh else |e| { return err(e); }
     if len(h_rows) > 0 {
         return ok(ports.AccountLookup {
             found: true,
@@ -126,7 +126,7 @@ pub fn load_profile_calls(s: PostgresProfileStore, account_id: str) -> result[[d
         "order by p.updated_at desc limit 50";
 
     let r: result[[ProfileCallDbRow], str] = zokor.query_all(s.conn, q, [pg.arg_text(account_id)], pr_dl());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
 
     let calls: [domain.CallItem] = [];
     for row in rows {
@@ -155,7 +155,7 @@ pub fn load_current_stats(s: PostgresProfileStore, account_id: str) -> result[do
         "where cs.status in ('ACTIVE', 'CLOSED') order by cs.ordinal desc limit 1";
 
     let r: result[[CurrentStatsDbRow], str] = zokor.query_all(s.conn, q, [pg.arg_text(account_id)], pr_dl());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) == 0 {
         return ok(domain.CurrentSeasonStats {
             rank: 0,

@@ -19,7 +19,7 @@ pub fn export_audit_csv[C](svc: AuditService[C], requester_id: str, filter: doma
     page_filter.limit = 1000;
     let q_fn = svc.store.query_events;
     let events_res = q_fn(svc.store.context, page_filter);
-    guard let page = events_res else let e = err_of(events_res) {
+    guard let page = events_res else |e| {
         return err(e);
     }
 
@@ -51,7 +51,7 @@ pub fn export_audit_csv[C](svc: AuditService[C], requester_id: str, filter: doma
     let csv_content = csv.finish();
     let create_fn = svc.store.create_export;
     let export_id_res = create_fn(svc.store.context, requester_id, "{}", csv_content);
-    guard let exp_id = export_id_res else let e = err_of(export_id_res) {
+    guard let exp_id = export_id_res else |e| {
         return err(e);
     }
 

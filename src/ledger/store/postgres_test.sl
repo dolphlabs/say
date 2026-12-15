@@ -16,7 +16,7 @@ fn dl() -> until {
 
 fn at(s: str) -> timez.Time {
     let r = timez.parse_rfc3339(s);
-    guard let t = r else let e = err_of(r) { panic(e); }
+    guard let t = r else |e| { panic(e); }
     return t;
 }
 
@@ -29,14 +29,14 @@ fn open_pool(url: str, size: int) -> pg.Pool {
     m["DATABASE_URL"] = url;
     m["DB_POOL_SIZE"] = to_str(size);
     let r = zokor.pg_from_config(zokor.config_from_values(m));
-    guard let pool = r else let e = err_of(r) { panic(e); }
+    guard let pool = r else |e| { panic(e); }
     return pool;
 }
 
 fn run(pool: pg.Pool, sql: str) {
     let none_args: [pg.Arg] = [];
     let r = pg.pool_query(pool, sql, none_args, dl());
-    guard let _rows = r else let e = err_of(r) { panic(sql + ": " + e); }
+    guard let _rows = r else |e| { panic(sql + ": " + e); }
 }
 
 gc struct Env {
@@ -65,9 +65,9 @@ fn fresh_env() -> opt[Env] {
     run(base, "create database " + name);
     let owner = open_pool(strings.replace(owner_url, "/say_test?", "/" + name + "?"), 4);
     let ms = zokor.load_migrations("migrations", zokor.migration_limits());
-    guard let loaded = ms else let e = err_of(ms) { panic(e); }
+    guard let loaded = ms else |e| { panic(e); }
     let applied = zokor.migrate(owner, loaded, dl());
-    guard let _n = applied else let e = err_of(applied) { panic(e); }
+    guard let _n = applied else |e| { panic(e); }
     let url = strings.replace(app_url, "/say_test?", "/" + name + "?");
     let app = open_pool(url, 40);
     let none_redis: opt[redis.Pool] = none;
@@ -92,7 +92,7 @@ gc struct TRow {
 
 fn int_of(pool: pg.Pool, sql: str, args: [pg.Arg]) -> int {
     let r: result[[NRow], str] = zokor.query_all(pool, sql, args, dl());
-    guard let rows = r else let e = err_of(r) { panic(sql + ": " + e); }
+    guard let rows = r else |e| { panic(sql + ": " + e); }
     if len(rows) == 0 {
         return -1;
     }
@@ -101,7 +101,7 @@ fn int_of(pool: pg.Pool, sql: str, args: [pg.Arg]) -> int {
 
 fn text_of(pool: pg.Pool, sql: str, args: [pg.Arg]) -> str {
     let r: result[[TRow], str] = zokor.query_all(pool, sql, args, dl());
-    guard let rows = r else let e = err_of(r) { panic(sql + ": " + e); }
+    guard let rows = r else |e| { panic(sql + ": " + e); }
     if len(rows) == 0 {
         return "";
     }
@@ -110,7 +110,7 @@ fn text_of(pool: pg.Pool, sql: str, args: [pg.Arg]) -> str {
 
 fn tick(e: Env, now: str) -> service.TickReport {
     let r = st_tick(e.store, at(now), anchor());
-    guard let rep = r else let x = err_of(r) { panic("tick: " + x); }
+    guard let rep = r else |x| { panic("tick: " + x); }
     return rep;
 }
 
@@ -146,7 +146,7 @@ fn new_admin(e: Env) -> str {
 
 fn run_args(pool: pg.Pool, sql: str, args: [pg.Arg]) {
     let r = pg.pool_query(pool, sql, args, dl());
-    guard let _rows = r else let e = err_of(r) { panic(sql + ": " + e); }
+    guard let _rows = r else |e| { panic(sql + ": " + e); }
 }
 
 fn approve(e: Env, amount: int, cap: int) -> str {
@@ -154,13 +154,13 @@ fn approve(e: Env, amount: int, cap: int) -> str {
     let b = new_operator(e);
     let c = new_operator(e);
     let pr = st_policy_propose(e.store, amount, cap, a);
-    guard let id = pr else let x = err_of(pr) { panic(x); }
+    guard let id = pr else |x| { panic(x); }
     let r1 = st_policy_approve(e.store, id, b);
-    guard let v1 = r1 else let x = err_of(r1) { panic(x); }
+    guard let v1 = r1 else |x| { panic(x); }
     assert(v1.status == "PROPOSED", inspect(v1));
     assert(len(v1.approvals) == 1, inspect(v1));
     let r2 = st_policy_approve(e.store, id, c);
-    guard let v2 = r2 else let x = err_of(r2) { panic(x); }
+    guard let v2 = r2 else |x| { panic(x); }
     assert(v2.status == "APPROVED" && len(v2.approvals) == 2, inspect(v2));
     assert(int_of(e.app,
         "select count(*)::bigint as n from approval_requests where kind='issuance_policy' and subject_id=$1::uuid",
@@ -189,12 +189,12 @@ gc struct PostArg {
 
 fn post_body(c: pg.Conn, a: PostArg) -> result[[domain.Posted], str] {
     let r = post_many(c, a.txs, dl());
-    guard let ps = r else let e = err_of(r) {
+    guard let ps = r else |e| {
         return err(domain.encode(e));
     }
     if a.twice {
         let again = post_many(c, a.txs, dl());
-        guard let _p = again else let e = err_of(again) {
+        guard let _p = again else |e| {
             return err(domain.encode(e));
         }
     }
@@ -203,7 +203,7 @@ fn post_body(c: pg.Conn, a: PostArg) -> result[[domain.Posted], str] {
 
 fn post_tx(e: Env, tx: domain.LedgerTx) -> result[domain.Posted, domain.LedgerError] {
     let r = zokor.transaction(e.app, PostArg { txs: [tx], twice: false }, post_body, dl());
-    guard let ps = r else let x = err_of(r) {
+    guard let ps = r else |x| {
         return err(domain.decode(x));
     }
     return ok(ps[0]);
@@ -211,7 +211,7 @@ fn post_tx(e: Env, tx: domain.LedgerTx) -> result[domain.Posted, domain.LedgerEr
 
 fn must_post(e: Env, tx: domain.LedgerTx) -> domain.Posted {
     let r = post_tx(e, tx);
-    guard let p = r else let x = err_of(r) { panic(inspect(x)); }
+    guard let p = r else |x| { panic(inspect(x)); }
     return p;
 }
 
@@ -235,7 +235,7 @@ fn wallet(e: Env, season: str, account: str) -> WalletNums {
     let r: result[[WalletNums], str] = zokor.query_all(e.app,
         "select free_units, held_units from wallets where season_id = $1::uuid and owner_id = $2 and asset_key = 'SEDI'",
         [pg.arg_text(season), pg.arg_text(account)], dl());
-    guard let rows = r else let x = err_of(r) { panic(x); }
+    guard let rows = r else |x| { panic(x); }
     if len(rows) == 0 {
         return WalletNums { free_units: 0, held_units: 0 };
     }
@@ -252,10 +252,10 @@ fn grant_body(c: pg.Conn, a: GrantArg) -> result[int, str] {
     if a.lock_issuance {
         let lr = pg.query(c, "select id from wallets where season_id = $1::uuid and owner_id = 'system:issuance' for update",
                           [pg.arg_text(a.season)], dl());
-        guard let _l = lr else let x = err_of(lr) { return err(x); }
+        guard let _l = lr else |x| { return err(x); }
     }
     let r = grant_season_allowance(c, a.account, a.season, dl());
-    guard let found = r else let x = err_of(r) {
+    guard let found = r else |x| {
         return err(domain.encode(x));
     }
     guard let g = found else {
@@ -266,13 +266,13 @@ fn grant_body(c: pg.Conn, a: GrantArg) -> result[int, str] {
 
 fn grant(e: Env, account: str, season: str) -> int {
     let r = zokor.transaction(e.app, GrantArg { account: account, season: season, lock_issuance: false }, grant_body, dl());
-    guard let n = r else let x = err_of(r) { panic(x); }
+    guard let n = r else |x| { panic(x); }
     return n;
 }
 
 fn recon(e: Env) -> service.ReconRun {
     let r = st_recon_run(e.store, true);
-    guard let found = r else let x = err_of(r) { panic(x); }
+    guard let found = r else |x| { panic(x); }
     guard let run = found else { panic("no run"); }
     return run;
 }
@@ -293,7 +293,7 @@ fn test_should_refuse_journal_rewrites_to_the_runtime_role() {
     guard let e = fresh_env() else { return; }
     let none_args: [pg.Arg] = [];
     let u = pg.pool_query(e.app, "update ledger_entries set delta = 1", none_args, dl());
-    guard let _x = u else let x = err_of(u) {
+    guard let _x = u else |x| {
         assert(strings.contains(x, "permission denied"), x);
         let d = pg.pool_query(e.app, "delete from ledger_transactions", none_args, dl());
         if let _y = d {
@@ -346,14 +346,14 @@ fn test_should_stay_closing_while_holds_are_open() {
     let u = new_user(e);
     assert(grant(e, u, s1) == 1000);
     let hr = zokor.transaction(e.app, HoldArg { owner: u, season: s1, amount: 10, key: "hold:closing" }, hold_body, dl());
-    guard let hold_id = hr else let x = err_of(hr) { panic(x); }
+    guard let hold_id = hr else |x| { panic(x); }
     let rep = tick(e, "2026-10-25T23:00:00Z");
     assert(status_of(e, 1) == "CLOSING" && len(rep.closed) == 0, inspect(rep));
     let late = post_tx(e, domain.hold_tx(domain.user(u), s1, domain.sedi(), 5, "order", "late", "hold:late", "{}"));
-    guard let _l = late else let x = err_of(late) {
+    guard let _l = late else |x| {
         assert(x.fault == domain.Fault.SeasonNotActive, inspect(x));
         let rr = zokor.transaction(e.app, ReleaseArg { hold: hold_id, amount: 10, key: "release:closing" }, release_body, dl());
-        guard let _r = rr else let y = err_of(rr) { panic("release in CLOSING: " + y); }
+        guard let _r = rr else |y| { panic("release in CLOSING: " + y); }
         let after = tick(e, "2026-10-25T23:01:00Z");
         assert(inspect(after.closed) == "[1]", inspect(after));
         drop_env(e);
@@ -387,16 +387,16 @@ fn test_should_let_only_one_instance_hold_a_lease() {
     guard let e = fresh_env() else { return; }
     let other = new_postgres(open_pool(e.app_url, 4), e.store.redis, 10000000000, 50000000);
     let ar = st_lease_try(e.store, service.lock_seasons());
-    guard let a = ar else let x = err_of(ar) { panic(x); }
+    guard let a = ar else |x| { panic(x); }
     guard let first = a else { panic("first lease refused"); }
     let br = st_lease_try(other, service.lock_seasons());
-    guard let b = br else let x = err_of(br) { panic(x); }
+    guard let b = br else |x| { panic(x); }
     if let _second = b {
         panic("two instances hold the seasons lease");
     }
     st_lease_release(e.store, first);
     let cr = st_lease_try(other, service.lock_seasons());
-    guard let c = cr else let x = err_of(cr) { panic(x); }
+    guard let c = cr else |x| { panic(x); }
     guard let third = c else { panic("lease not released"); }
     st_lease_release(other, third);
     zokor.pg_close(other.pool);
@@ -415,7 +415,7 @@ fn test_should_grant_once_per_account_and_season() {
     assert(wallet(e, s1, u).free_units == 1000);
     assert(int_of(e.app, "select coalesce(sum(delta), 0)::bigint as n from ledger_entries", no_args()) == 0);
     let ar = st_aggregate(e.store);
-    guard let _n = ar else let x = err_of(ar) { panic(x); }
+    guard let _n = ar else |x| { panic(x); }
     assert(int_of(e.app, "select balance as n from system_balances where owner_id = 'system:issuance'", no_args()) == -1000);
     assert_books_balance(e, "after one grant");
     drop_env(e);
@@ -430,7 +430,7 @@ fn test_should_not_grant_without_an_approved_policy() {
     assert(int_of(e.app, "select count(*)::bigint as n from issuance_grants", no_args()) == 0);
     let op = new_operator(e);
     let pr = st_policy_propose(e.store, 1000, 5000, op);
-    guard let id = pr else let x = err_of(pr) { panic(x); }
+    guard let id = pr else |x| { panic(x); }
     let self_vote = st_policy_approve(e.store, id, op);
     if let _v = self_vote { panic("policy proposer approved their own policy"); }
     let admin = new_admin(e);
@@ -443,7 +443,7 @@ fn test_should_not_grant_without_an_approved_policy() {
     if let _rows = legacy_write { panic("legacy issuance approvals remained writable"); }
     let _a1 = st_policy_approve(e.store, id, voter);
     let again = st_policy_approve(e.store, id, voter);
-    guard let v = again else let x = err_of(again) { panic(x); }
+    guard let v = again else |x| { panic(x); }
     assert(v.status == "PROPOSED" && len(v.approvals) == 1, "one operator approved twice: " + inspect(v));
     let stranger = new_user(e);
     if let _p = st_policy_propose(e.store, 1000, 5000, stranger) {
@@ -472,7 +472,7 @@ fn grant_one(e: Env, account: str, season: str) -> int {
 
 fn chunk_one(e: Env, account: str, season: str) -> int {
     let r = st_grant_chunk(e.store, season, [account]);
-    guard let c = r else let x = err_of(r) { panic(x); }
+    guard let c = r else |x| { panic(x); }
     return c.granted;
 }
 
@@ -504,7 +504,7 @@ gc struct HoldArg {
 
 fn hold_body(c: pg.Conn, a: HoldArg) -> result[str, str] {
     let r = hold(c, domain.user(a.owner), a.season, domain.sedi(), a.amount, "order", a.key, a.key, dl());
-    guard let id = r else let x = err_of(r) {
+    guard let id = r else |x| {
         return err(domain.encode(x));
     }
     return ok(id);
@@ -518,7 +518,7 @@ gc struct ReleaseArg {
 
 fn release_body(c: pg.Conn, a: ReleaseArg) -> result[int, str] {
     let r = release(c, a.hold, a.amount, a.key, dl());
-    guard let p = r else let x = err_of(r) {
+    guard let p = r else |x| {
         return err(domain.encode(x));
     }
     return ok(p.tx_id);
@@ -535,14 +535,14 @@ fn consume_body(c: pg.Conn, a: ConsumeArg) -> result[int, str] {
     let r = consume(c, a.hold, a.amount, "FILL",
                     [domain.free(domain.user(a.to), domain.sedi(), a.amount - 1), domain.free(domain.fees(), domain.sedi(), 1)],
                     a.key, dl());
-    guard let p = r else let x = err_of(r) {
+    guard let p = r else |x| {
         return err(domain.encode(x));
     }
     return ok(p.tx_id);
 }
 
 fn fault(r: result[int, str]) -> str {
-    guard let _v = r else let x = err_of(r) {
+    guard let _v = r else |x| {
         return domain.fault_name(domain.decode(x).fault);
     }
     return "ok";
@@ -555,7 +555,7 @@ fn test_should_hold_release_and_consume_against_one_hold() {
     let b = new_user(e);
     assert(grant(e, a, s1) == 1000);
     let hr = zokor.transaction(e.app, HoldArg { owner: a, season: s1, amount: 300, key: "o1" }, hold_body, dl());
-    guard let h = hr else let x = err_of(hr) { panic(x); }
+    guard let h = hr else |x| { panic(x); }
     assert(wallet(e, s1, a).free_units == 700 && wallet(e, s1, a).held_units == 300);
     assert(fault(zokor.transaction(e.app, ReleaseArg { hold: h, amount: 100, key: "o1:r1" }, release_body, dl())) == "ok");
     assert(fault(zokor.transaction(e.app, ReleaseArg { hold: h, amount: 201, key: "o1:r2" }, release_body, dl())) == "HoldExceeded");
@@ -576,7 +576,7 @@ fn test_should_refuse_an_overdraft_with_the_amounts() {
     let a = new_user(e);
     assert(grant(e, a, s1) == 1000);
     let r = post_tx(e, domain.hold_tx(domain.user(a), s1, domain.sedi(), 1001, "order", "big", "hold:big", "{}"));
-    guard let _p = r else let x = err_of(r) {
+    guard let _p = r else |x| {
         assert(x.fault == domain.Fault.InsufficientFunds && x.needed == 1001 && x.available == 1000, inspect(x));
         assert(wallet(e, s1, a).free_units == 1000);
         drop_env(e);
@@ -592,7 +592,7 @@ fn test_should_refuse_a_second_post_in_one_transaction() {
     fund(e, s1, a, 50);
     let r = zokor.transaction(e.app, PostArg { txs: [adjust(s1, "twice", domain.user(a), domain.fees(), 5)], twice: true },
                               post_body, dl());
-    guard let _p = r else let x = err_of(r) {
+    guard let _p = r else |x| {
         assert(domain.decode(x).fault == domain.Fault.Malformed, x);
         drop_env(e);
         return;
@@ -607,7 +607,7 @@ fn test_should_refuse_a_missing_system_wallet() {
     fund(e, s1, a, 50);
     let m = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
     let r = post_tx(e, adjust(s1, "nowhere", domain.user(a), domain.collateral(m), 5));
-    guard let _p = r else let x = err_of(r) {
+    guard let _p = r else |x| {
         assert(x.fault == domain.Fault.WalletNotFound, inspect(x));
         drop_env(e);
         return;
@@ -617,7 +617,7 @@ fn test_should_refuse_a_missing_system_wallet() {
 
 fn post_same(e: Env, tx: domain.LedgerTx) -> str {
     let r = post_tx(e, tx);
-    guard let p = r else let x = err_of(r) {
+    guard let p = r else |x| {
         return "err:" + domain.fault_name(x.fault);
     }
     return p.public_id;
@@ -637,7 +637,7 @@ fn test_should_post_one_transaction_for_fifty_identical_retries() {
     let first = "";
     for h in hs {
         let r = join_wait(h);
-        guard let id = r else let x = err_of(r) { panic(x); }
+        guard let id = r else |x| { panic(x); }
         assert(!strings.has_prefix(id, "err:"), id);
         if len(first) == 0 {
             first = id;
@@ -658,7 +658,7 @@ fn test_should_post_one_transaction_for_fifty_identical_retries() {
 
 fn hold_seven(e: Env, owner: str, season: str, i: int) -> str {
     let r = zokor.transaction(e.app, HoldArg { owner: owner, season: season, amount: 7, key: "spend:" + to_str(i) }, hold_body, dl());
-    guard let _id = r else let x = err_of(r) {
+    guard let _id = r else |x| {
         return domain.fault_name(domain.decode(x).fault);
     }
     return "ok";
@@ -677,7 +677,7 @@ fn test_should_allow_exactly_142_holds_of_seven_from_a_thousand() {
     let short = 0;
     for h in hs {
         let r = join_wait(h);
-        guard let out = r else let x = err_of(r) { panic(x); }
+        guard let out = r else |x| { panic(x); }
         if out == "ok" {
             good += 1;
         } else if out == "InsufficientFunds" {
@@ -707,7 +707,7 @@ fn transfer(e: Env, season: str, users: [str], i: int, seed: int) -> str {
     }
     let amount = 1 + pick(seed, i, 4, 5);
     let r = post_tx(e, adjust(season, "x:" + to_str(i), domain.user(users[from]), domain.user(users[to]), amount));
-    guard let _p = r else let y = err_of(r) {
+    guard let _p = r else |y| {
         return domain.fault_name(y.fault) + " " + y.detail;
     }
     return "ok";
@@ -731,7 +731,7 @@ fn test_should_never_deadlock_on_crossing_transfers() {
     let sample = "";
     for h in hs {
         let r = join_wait(h);
-        guard let out = r else let x = err_of(r) { panic(x); }
+        guard let out = r else |x| { panic(x); }
         if out == "ok" {
             good += 1;
         } else {
@@ -766,14 +766,14 @@ fn test_should_halt_trading_when_a_cached_balance_is_corrupted() {
     }
     assert(failed, inspect(run.checks));
     let hr = st_halt_state(e.store);
-    guard let h = hr else let x = err_of(hr) { panic(x); }
+    guard let h = hr else |x| { panic(x); }
     assert(h.halted, inspect(h));
     assert(int_of(e.app, "select count(*)::bigint as n from outbox_events where type = 'reconciliation.failed'", no_args()) == 1);
     let op = new_operator(e);
     let cr = st_halt_clear(e.store, op, "fixed the wallet by hand");
-    guard let _c = cr else let x = err_of(cr) { panic(x); }
+    guard let _c = cr else |x| { panic(x); }
     let after = st_halt_state(e.store);
-    guard let h2 = after else let x = err_of(after) { panic(x); }
+    guard let h2 = after else |x| { panic(x); }
     assert(!h2.halted);
     assert(int_of(e.app, "select count(*)::bigint as n from audit_events where action = 'trading_halt.clear'", no_args()) == 1);
     drop_env(e);

@@ -39,7 +39,7 @@ pub fn login[C](a: Auth[C], raw_email: str, password: str, meta: Meta) -> result
     }
     let find = a.store.find_login;
     let r = find(a.store.context, email);
-    guard let found = r else let f = err_of(r) {
+    guard let found = r else |f| {
         return err(from_store(f));
     }
     guard let row = found else {
@@ -53,7 +53,7 @@ pub fn login[C](a: Auth[C], raw_email: str, password: str, meta: Meta) -> result
         return err(invalid_credentials());
     }
     let vr = verify_with(a.hasher, password, encoded);
-    guard let matched = vr else let e = err_of(vr) {
+    guard let matched = vr else |e| {
         return err(hash_failure(e));
     }
     if !matched {
@@ -62,12 +62,12 @@ pub fn login[C](a: Auth[C], raw_email: str, password: str, meta: Meta) -> result
     }
     if row.status == domain.status_unverified() {
         let tr = new_token();
-        guard let token = tr else let e = err_of(tr) {
+        guard let token = tr else |e| {
             return err(fail(Why.Unavailable, e));
         }
         let issue = a.store.issue_signup_token;
         let ir = issue(a.store.context, row.account_id, token.hash, a.cfg.signup_ttl_seconds);
-        guard let _i = ir else let f = err_of(ir) {
+        guard let _i = ir else |f| {
             return err(from_store(f));
         }
         let nv = fail(Why.EmailNotVerified, "");
@@ -79,14 +79,14 @@ pub fn login[C](a: Auth[C], raw_email: str, password: str, meta: Meta) -> result
         return err(invalid_credentials());
     }
     let sr = start_session(a, row.account_id, meta);
-    guard let token_value = sr else let f = err_of(sr) {
+    guard let token_value = sr else |f| {
         return err(f);
     }
     if argon_needs_rehash(encoded) {
         spawn rehash(a, row.account_id, password);
     }
     let ar = account_of(a, row.account_id);
-    guard let account = ar else let f = err_of(ar) {
+    guard let account = ar else |f| {
         return err(f);
     }
     audit_event(a, row.account_id, "login", meta, "{}");
@@ -96,12 +96,12 @@ pub fn login[C](a: Auth[C], raw_email: str, password: str, meta: Meta) -> result
 
 fn start_session[C](a: Auth[C], account_id: str, meta: Meta) -> result[str, Failed] {
     let tr = new_token();
-    guard let token = tr else let e = err_of(tr) {
+    guard let token = tr else |e| {
         return err(fail(Why.Unavailable, e));
     }
     let create = a.store.create_session;
     let cr = create(a.store.context, account_id, new_session(token, a.cfg.session_ttl_seconds, meta));
-    guard let _c = cr else let f = err_of(cr) {
+    guard let _c = cr else |f| {
         return err(from_store(f));
     }
     return ok(token.value);
@@ -110,7 +110,7 @@ fn start_session[C](a: Auth[C], account_id: str, meta: Meta) -> result[str, Fail
 pub fn account_of[C](a: Auth[C], account_id: str) -> result[domain.Account, Failed] {
     let f = a.store.account;
     let r = f(a.store.context, account_id);
-    guard let found = r else let sf = err_of(r) {
+    guard let found = r else |sf| {
         return err(from_store(sf));
     }
     guard let account = found else {
@@ -142,7 +142,7 @@ pub fn authenticate[C](a: Auth[C], token: str) -> result[opt[Session], Failed] {
     }
     let lookup = a.store.session_lookup;
     let r = lookup(a.store.context, h);
-    guard let found = r else let f = err_of(r) {
+    guard let found = r else |f| {
         return err(from_store(f));
     }
     guard let row = found else {
@@ -200,7 +200,7 @@ pub fn forget_sessions[C](a: Auth[C], hashes: [bytes]) {
 pub fn logout[C](a: Auth[C], s: Session, meta: Meta) -> result[bool, Failed] {
     let revoke = a.store.revoke_session;
     let r = revoke(a.store.context, s.token_hash);
-    guard let _ok = r else let f = err_of(r) {
+    guard let _ok = r else |f| {
         return err(from_store(f));
     }
     forget_sessions(a, [s.token_hash]);
@@ -211,7 +211,7 @@ pub fn logout[C](a: Auth[C], s: Session, meta: Meta) -> result[bool, Failed] {
 pub fn logout_others[C](a: Auth[C], s: Session, meta: Meta) -> result[int, Failed] {
     let revoke = a.store.revoke_others;
     let r = revoke(a.store.context, s.account_id, s.token_hash);
-    guard let revoked = r else let f = err_of(r) {
+    guard let revoked = r else |f| {
         return err(from_store(f));
     }
     forget_sessions(a, revoked);
@@ -229,7 +229,7 @@ pub fn change_password[C](a: Auth[C], s: Session, current: str, new_password: st
     }
     let get = a.store.password_hash_of;
     let r = get(a.store.context, s.account_id);
-    guard let found = r else let f = err_of(r) {
+    guard let found = r else |f| {
         return err(from_store(f));
     }
     guard let encoded = found else {
@@ -237,7 +237,7 @@ pub fn change_password[C](a: Auth[C], s: Session, current: str, new_password: st
         return err(invalid_credentials());
     }
     let vr = verify_with(a.hasher, current, encoded);
-    guard let matched = vr else let e = err_of(vr) {
+    guard let matched = vr else |e| {
         return err(hash_failure(e));
     }
     if !matched {
@@ -245,12 +245,12 @@ pub fn change_password[C](a: Auth[C], s: Session, current: str, new_password: st
         return err(invalid_credentials());
     }
     let hr = hash_with(a.hasher, new_password);
-    guard let h = hr else let e = err_of(hr) {
+    guard let h = hr else |e| {
         return err(hash_failure(e));
     }
     let change = a.store.change_password;
     let cr = change(a.store.context, s.account_id, h, password_algo(), password_params(), s.token_hash);
-    guard let revoked = cr else let f = err_of(cr) {
+    guard let revoked = cr else |f| {
         return err(from_store(f));
     }
     forget_sessions(a, revoked);
@@ -261,7 +261,7 @@ pub fn change_password[C](a: Auth[C], s: Session, current: str, new_password: st
 pub fn unlink_google[C](a: Auth[C], s: Session, meta: Meta) -> result[bool, Failed] {
     let f = a.store.unlink_google;
     let r = f(a.store.context, s.account_id);
-    guard let _ok = r else let sf = err_of(r) {
+    guard let _ok = r else |sf| {
         return err(from_store(sf));
     }
     audit_event(a, s.account_id, "google_unlinked", meta, "{}");
@@ -273,7 +273,7 @@ pub fn unlink_google[C](a: Auth[C], s: Session, meta: Meta) -> result[bool, Fail
 pub fn delete_account[C](a: Auth[C], s: Session, meta: Meta) -> result[bool, Failed] {
     let f = a.store.delete_account;
     let r = f(a.store.context, s.account_id);
-    guard let revoked = r else let sf = err_of(r) {
+    guard let revoked = r else |sf| {
         return err(from_store(sf));
     }
     forget_sessions(a, revoked);
@@ -285,7 +285,7 @@ pub fn delete_account[C](a: Auth[C], s: Session, meta: Meta) -> result[bool, Fai
 pub fn roles_of[C](a: Auth[C], account_id: str) -> result[[str], Failed] {
     let f = a.store.roles_of;
     let r = f(a.store.context, account_id);
-    guard let roles = r else let e = err_of(r) {
+    guard let roles = r else |e| {
         return err(from_store(e));
     }
     return ok(roles);
@@ -298,7 +298,7 @@ pub fn grant_role[C](a: Auth[C], account_id: str, role: str) -> result[bool, Fai
     }
     let f = a.store.grant_role;
     let r = f(a.store.context, account_id, role);
-    guard let granted = r else let e = err_of(r) {
+    guard let granted = r else |e| {
         return err(from_store(e));
     }
     return ok(granted);

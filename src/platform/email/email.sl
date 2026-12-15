@@ -110,7 +110,7 @@ fn sendbyte_send(s: SendByteSender, msg: EmailMessage) -> result[bool, str] {
     req.body = builder.new_bytes().write_str(payload).finish();
     req.max_redirects = 0;
     let r = s.client.send(req, until_of(time.mono() + s.timeout_ns));
-    guard let resp = r else let e = err_of(r) {
+    guard let resp = r else |e| {
         return err("sendbyte request failed: " + e);
     }
     if resp.status < 200 || resp.status >= 300 {

@@ -53,7 +53,7 @@ fn store_fail(e: str) -> service.StoreFail {
 
 fn exec(c: pg.Conn, sql: str, args: [pg.Arg], d: until) -> result[int, str] {
     let r = pg.query(c, sql, args, d);
-    guard let _rows = r else let e = err_of(r) {
+    guard let _rows = r else |e| {
         return err(e);
     }
     return ok(0);
@@ -90,7 +90,7 @@ fn account_sql() -> str {
 
 fn read_account(c: pg.Conn, id: str, d: until) -> result[domain.Account, str] {
     let r: result[[domain.Account], str] = zokor.conn_query_all(c, account_sql(), [pg.arg_text(id)], d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     if len(rows) != 1 {
@@ -101,7 +101,7 @@ fn read_account(c: pg.Conn, id: str, d: until) -> result[domain.Account, str] {
 
 fn st_account(s: Store, id: str) -> result[opt[domain.Account], service.StoreFail] {
     let r: result[opt[domain.Account], str] = zokor.query_one(s.pg, account_sql(), [pg.arg_text(id)], pg_deadline(s));
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(unavailable(e));
     }
     return ok(found);
@@ -111,7 +111,7 @@ fn st_usernames_taken(s: Store, names: [str]) -> result[[str], service.StoreFail
     let r: result[[NameRow], str] = zokor.query_all(s.pg,
         "select username::text as username from accounts where username = any(string_to_array($1, ',')::citext[])",
         [pg.arg_text(strings.join(names, ","))], pg_deadline(s));
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(unavailable(e));
     }
     let out: [str] = [];
@@ -131,14 +131,14 @@ fn insert_otp(c: pg.Conn, account_id: str, purpose: str, hmac: bytes, ttl: int, 
 fn queue_email(c: pg.Conn, email: str, purpose: str, payload: str, cooldown: int, d: until) -> result[service.CodeSent, str] {
     let sr = exec(c, "insert into otp_sends (email, purpose) values ($1, $2)",
                   [pg.arg_text(email), pg.arg_text(purpose)], d);
-    guard let _s = sr else let e = err_of(sr) {
+    guard let _s = sr else |e| {
         return err(e);
     }
     let r: result[[SentRow], str] = zokor.conn_query_all(c,
         "insert into auth_outbox (kind, payload) values ('otp_email', $1::jsonb) " +
         "returning id::text as id, now() + make_interval(secs => $2) as resend_available_at",
         [pg.arg_text(payload), pg.arg_int(cooldown)], d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     return ok(service.CodeSent { outbox_id: rows[0].id, resend_available_at: rows[0].resend_available_at });
@@ -159,17 +159,17 @@ fn signup_tx(c: pg.Conn, t: SignupTx) -> result[service.CodeSent, str] {
              [pg.arg_text(n.account_id), pg.arg_text(n.password_hash), pg.arg_text(n.password_algo), pg.arg_text(n.password_params)], d)
     ];
     for st in steps {
-        guard let _ok = st else let e = err_of(st) {
+        guard let _ok = st else |e| {
             return err(e);
         }
     }
     let o = insert_otp(c, n.account_id, domain.purpose_verify_email(), n.code_hmac, n.otp_ttl_seconds, d);
-    guard let _o = o else let e = err_of(o) {
+    guard let _o = o else |e| {
         return err(e);
     }
     let tk = exec(c, "insert into signup_tokens (token_hash, account_id, expires_at) values ($1, $2, now() + make_interval(secs => $3))",
                   [pg.arg_bytes(n.signup_token_hash), pg.arg_text(n.account_id), pg.arg_int(n.signup_ttl_seconds)], d);
-    guard let _t = tk else let e = err_of(tk) {
+    guard let _t = tk else |e| {
         return err(e);
     }
     return queue_email(c, n.email, domain.purpose_verify_email(), n.outbox_payload, domain.resend_cooldown_seconds(), d);
@@ -177,7 +177,7 @@ fn signup_tx(c: pg.Conn, t: SignupTx) -> result[service.CodeSent, str] {
 
 fn st_create_signup(s: Store, n: service.NewSignup) -> result[service.CodeSent, service.StoreFail] {
     let r = zokor.transaction(s.pg, SignupTx { s: s, n: n }, signup_tx, pg_deadline(s));
-    guard let sent = r else let e = err_of(r) {
+    guard let sent = r else |e| {
         return err(store_fail(e));
     }
     return ok(sent);
@@ -201,7 +201,7 @@ fn code_tx(c: pg.Conn, t: CodeTx) -> result[service.CodeSent, str] {
     let d = pg_deadline(t.s);
     let n = t.n;
     let lk = exec(c, "select pg_advisory_xact_lock(hashtextextended('otp:' || $1, 0))", [pg.arg_text(n.email)], d);
-    guard let _l = lk else let e = err_of(lk) {
+    guard let _l = lk else |e| {
         return err(e);
     }
     let wr: result[[WindowRow], str] = zokor.conn_query_all(c,
@@ -209,7 +209,7 @@ fn code_tx(c: pg.Conn, t: CodeTx) -> result[service.CodeSent, str] {
         "extract(epoch from now() - min(sent_at))::bigint as oldest_age " +
         "from otp_sends where email = $1 and sent_at > now() - interval '1 hour'",
         [pg.arg_text(n.email)], d);
-    guard let windows = wr else let e = err_of(wr) {
+    guard let windows = wr else |e| {
         return err(e);
     }
     let w = windows[0];
@@ -223,11 +223,11 @@ fn code_tx(c: pg.Conn, t: CodeTx) -> result[service.CodeSent, str] {
     }
     let kill = exec(c, "update otp_codes set consumed_at = now() where account_id = $1 and purpose = $2 and consumed_at is null",
                     [pg.arg_text(n.account_id), pg.arg_text(n.purpose)], d);
-    guard let _k = kill else let e = err_of(kill) {
+    guard let _k = kill else |e| {
         return err(e);
     }
     let o = insert_otp(c, n.account_id, n.purpose, n.code_hmac, n.otp_ttl_seconds, d);
-    guard let _o = o else let e = err_of(o) {
+    guard let _o = o else |e| {
         return err(e);
     }
     return queue_email(c, n.email, n.purpose, n.outbox_payload, n.cooldown_seconds, d);
@@ -235,7 +235,7 @@ fn code_tx(c: pg.Conn, t: CodeTx) -> result[service.CodeSent, str] {
 
 fn st_replace_code(s: Store, n: service.NewCode) -> result[service.CodeSent, service.StoreFail] {
     let r = zokor.transaction(s.pg, CodeTx { s: s, n: n }, code_tx, pg_deadline(s));
-    guard let sent = r else let e = err_of(r) {
+    guard let sent = r else |e| {
         return err(store_fail(e));
     }
     return ok(sent);
@@ -247,7 +247,7 @@ fn st_signup_account(s: Store, h: bytes) -> result[opt[service.Pending], service
         "from signup_tokens t join accounts a on a.id = t.account_id " +
         "where t.token_hash = $1 and t.expires_at > now()",
         [pg.arg_bytes(h)], pg_deadline(s));
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(unavailable(e));
     }
     return ok(found);
@@ -257,7 +257,7 @@ fn st_issue_signup_token(s: Store, account_id: str, h: bytes, ttl: int) -> resul
     let r = pg.pool_query(s.pg,
         "insert into signup_tokens (token_hash, account_id, expires_at) values ($1, $2, now() + make_interval(secs => $3))",
         [pg.arg_bytes(h), pg.arg_text(account_id), pg.arg_int(ttl)], pg_deadline(s));
-    guard let _r = r else let e = err_of(r) {
+    guard let _r = r else |e| {
         return err(unavailable(e));
     }
     return ok(true);
@@ -286,7 +286,7 @@ fn use_code(c: pg.Conn, u: service.CodeUse, d: until) -> result[CodeOutcome, str
         "select id::text as id, code_hmac, attempts, expires_at <= now() as expired from otp_codes " +
         "where account_id = $1 and purpose = $2 and consumed_at is null for update",
         [pg.arg_text(u.account_id), pg.arg_text(u.purpose)], d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     if len(rows) == 0 {
@@ -304,13 +304,13 @@ fn use_code(c: pg.Conn, u: service.CodeUse, d: until) -> result[CodeOutcome, str
         let ar: result[[AttemptsRow], str] = zokor.conn_query_all(c,
             "update otp_codes set attempts = attempts + 1 where id = $1 returning attempts",
             [pg.arg_text(row.id)], d);
-        guard let after = ar else let e = err_of(ar) {
+        guard let after = ar else |e| {
             return err(e);
         }
         return ok(CodeOutcome { check: service.CodeCheck.Wrong, attempts_left: domain.attempts_left(after[0].attempts) });
     }
     let used = exec(c, "update otp_codes set consumed_at = now() where id = $1", [pg.arg_text(row.id)], d);
-    guard let _u = used else let e = err_of(used) {
+    guard let _u = used else |e| {
         return err(e);
     }
     return ok(CodeOutcome { check: service.CodeCheck.Matched, attempts_left: domain.attempts_left(row.attempts) });
@@ -334,7 +334,7 @@ fn verify_tx(c: pg.Conn, t: VerifyTx) -> result[service.Verified, str] {
     let none_account: opt[domain.Account] = none;
     let none_grant = ledger_store.no_grant();
     let cr = use_code(c, t.v.code, d);
-    guard let outcome = cr else let e = err_of(cr) {
+    guard let outcome = cr else |e| {
         return err(e);
     }
     if outcome.check != service.CodeCheck.Matched {
@@ -345,23 +345,23 @@ fn verify_tx(c: pg.Conn, t: VerifyTx) -> result[service.Verified, str] {
         "update accounts set status = 'ACTIVE', email_verified_at = coalesce(email_verified_at, now()) " +
         "where id = $1 and status in ('UNVERIFIED', 'ACTIVE')",
         [pg.arg_text(id)], d);
-    guard let _u = up else let e = err_of(up) {
+    guard let _u = up else |e| {
         return err(e);
     }
     let gr = ledger_store.grant_current_season(c, id, d);
-    guard let grant = gr else let e = err_of(gr) {
+    guard let grant = gr else |e| {
         return err("season grant: " + e.detail);
     }
     let sr = insert_session(c, id, t.v.session, d);
-    guard let _s = sr else let e = err_of(sr) {
+    guard let _s = sr else |e| {
         return err(e);
     }
     let dr = exec(c, "delete from signup_tokens where account_id = $1", [pg.arg_text(id)], d);
-    guard let _d = dr else let e = err_of(dr) {
+    guard let _d = dr else |e| {
         return err(e);
     }
     let ar = read_account(c, id, d);
-    guard let account = ar else let e = err_of(ar) {
+    guard let account = ar else |e| {
         return err(e);
     }
     return ok(service.Verified { check: outcome.check, attempts_left: outcome.attempts_left, account: some(account), grant: grant });
@@ -369,7 +369,7 @@ fn verify_tx(c: pg.Conn, t: VerifyTx) -> result[service.Verified, str] {
 
 fn st_verify_email(s: Store, v: service.VerifyEmail) -> result[service.Verified, service.StoreFail] {
     let r = zokor.transaction(s.pg, VerifyTx { s: s, v: v }, verify_tx, pg_deadline(s));
-    guard let out = r else let e = err_of(r) {
+    guard let out = r else |e| {
         return err(store_fail(e));
     }
     return ok(out);
@@ -388,7 +388,7 @@ fn revoke_where(c: pg.Conn, id: str, keep: bytes, d: until) -> result[[bytes], s
         "update sessions set revoked_at = now() where account_id = $1 and revoked_at is null and token_hash <> $2 " +
         "returning token_hash",
         [pg.arg_text(id), pg.arg_bytes(keep)], d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     let out: [bytes] = [];
@@ -407,7 +407,7 @@ fn reset_tx(c: pg.Conn, t: ResetTx) -> result[service.ResetDone, str] {
     let d = pg_deadline(t.s);
     let none_revoked: [bytes] = [];
     let cr = use_code(c, t.r.code, d);
-    guard let outcome = cr else let e = err_of(cr) {
+    guard let outcome = cr else |e| {
         return err(e);
     }
     if outcome.check != service.CodeCheck.Matched {
@@ -415,11 +415,11 @@ fn reset_tx(c: pg.Conn, t: ResetTx) -> result[service.ResetDone, str] {
     }
     let id = t.r.code.account_id;
     let pw = upsert_password(c, id, t.r.password_hash, t.r.password_algo, t.r.password_params, d);
-    guard let _p = pw else let e = err_of(pw) {
+    guard let _p = pw else |e| {
         return err(e);
     }
     let rr = revoke_where(c, id, b"", d);
-    guard let revoked = rr else let e = err_of(rr) {
+    guard let revoked = rr else |e| {
         return err(e);
     }
     return ok(service.ResetDone { check: outcome.check, attempts_left: outcome.attempts_left, revoked: revoked });
@@ -427,7 +427,7 @@ fn reset_tx(c: pg.Conn, t: ResetTx) -> result[service.ResetDone, str] {
 
 fn st_reset_password(s: Store, r: service.ResetPassword) -> result[service.ResetDone, service.StoreFail] {
     let out = zokor.transaction(s.pg, ResetTx { s: s, r: r }, reset_tx, pg_deadline(s));
-    guard let done = out else let e = err_of(out) {
+    guard let done = out else |e| {
         return err(store_fail(e));
     }
     return ok(done);
@@ -439,7 +439,7 @@ fn st_find_login(s: Store, email: str) -> result[opt[service.LoginRow], service.
         "p.hash as password_hash from accounts a left join password_credentials p on p.account_id = a.id " +
         "where a.email = $1 and a.kind = 'USER'",
         [pg.arg_text(email)], pg_deadline(s));
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(unavailable(e));
     }
     return ok(found);
@@ -449,7 +449,7 @@ fn st_set_password_hash(s: Store, id: str, h: str, algo: str, params: str) -> re
     let r = pg.pool_query(s.pg,
         "update password_credentials set hash = $2, algo = $3, params = $4, updated_at = now() where account_id = $1",
         [pg.arg_text(id), pg.arg_text(h), pg.arg_text(algo), pg.arg_text(params)], pg_deadline(s));
-    guard let _r = r else let e = err_of(r) {
+    guard let _r = r else |e| {
         return err(unavailable(e));
     }
     return ok(true);
@@ -467,7 +467,7 @@ fn session_tx(c: pg.Conn, t: SessionTx) -> result[int, str] {
 
 fn st_create_session(s: Store, account_id: str, n: service.NewSession) -> result[bool, service.StoreFail] {
     let r = zokor.transaction(s.pg, SessionTx { s: s, account_id: account_id, n: n }, session_tx, pg_deadline(s));
-    guard let _r = r else let e = err_of(r) {
+    guard let _r = r else |e| {
         return err(store_fail(e));
     }
     return ok(true);
@@ -479,7 +479,7 @@ fn st_session_lookup(s: Store, h: bytes) -> result[opt[service.SessionRow], serv
         "from sessions s join accounts a on a.id = s.account_id " +
         "where s.token_hash = $1 and s.revoked_at is null and s.expires_at > now()",
         [pg.arg_bytes(h)], pg_deadline(s));
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(unavailable(e));
     }
     return ok(found);
@@ -488,7 +488,7 @@ fn st_session_lookup(s: Store, h: bytes) -> result[opt[service.SessionRow], serv
 fn st_revoke_session(s: Store, h: bytes) -> result[bool, service.StoreFail] {
     let r = pg.pool_query(s.pg, "update sessions set revoked_at = now() where token_hash = $1 and revoked_at is null",
                           [pg.arg_bytes(h)], pg_deadline(s));
-    guard let _r = r else let e = err_of(r) {
+    guard let _r = r else |e| {
         return err(unavailable(e));
     }
     return ok(true);
@@ -506,7 +506,7 @@ fn revoke_tx(c: pg.Conn, t: RevokeTx) -> result[[bytes], str] {
 
 fn st_revoke_others(s: Store, id: str, keep: bytes) -> result[[bytes], service.StoreFail] {
     let r = zokor.transaction(s.pg, RevokeTx { s: s, id: id, keep: keep }, revoke_tx, pg_deadline(s));
-    guard let out = r else let e = err_of(r) {
+    guard let out = r else |e| {
         return err(store_fail(e));
     }
     return ok(out);
@@ -515,7 +515,7 @@ fn st_revoke_others(s: Store, id: str, keep: bytes) -> result[[bytes], service.S
 fn st_touch_session(s: Store, h: bytes) -> result[bool, service.StoreFail] {
     let r = pg.pool_query(s.pg, "update sessions set last_seen_at = now() where token_hash = $1",
                           [pg.arg_bytes(h)], pg_deadline(s));
-    guard let _r = r else let e = err_of(r) {
+    guard let _r = r else |e| {
         return err(unavailable(e));
     }
     return ok(true);
@@ -524,7 +524,7 @@ fn st_touch_session(s: Store, h: bytes) -> result[bool, service.StoreFail] {
 fn st_password_hash_of(s: Store, id: str) -> result[opt[str], service.StoreFail] {
     let r: result[opt[HashRow], str] = zokor.query_one(s.pg,
         "select hash from password_credentials where account_id = $1", [pg.arg_text(id)], pg_deadline(s));
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(unavailable(e));
     }
     let none_hash: opt[str] = none;
@@ -546,7 +546,7 @@ gc struct PasswordTx {
 fn password_tx(c: pg.Conn, t: PasswordTx) -> result[[bytes], str] {
     let d = pg_deadline(t.s);
     let pw = upsert_password(c, t.id, t.hash, t.algo, t.params, d);
-    guard let _p = pw else let e = err_of(pw) {
+    guard let _p = pw else |e| {
         return err(e);
     }
     return revoke_where(c, t.id, t.keep, d);
@@ -555,7 +555,7 @@ fn password_tx(c: pg.Conn, t: PasswordTx) -> result[[bytes], str] {
 fn st_change_password(s: Store, id: str, h: str, algo: str, params: str, keep: bytes) -> result[[bytes], service.StoreFail] {
     let r = zokor.transaction(s.pg, PasswordTx { s: s, id: id, hash: h, algo: algo, params: params, keep: keep },
                               password_tx, pg_deadline(s));
-    guard let out = r else let e = err_of(r) {
+    guard let out = r else |e| {
         return err(store_fail(e));
     }
     return ok(out);
@@ -576,7 +576,7 @@ fn unlink_tx(c: pg.Conn, t: AccountTx) -> result[bool, str] {
         "select exists (select 1 from password_credentials where account_id = a.id) as has_password " +
         "from accounts a where a.id = $1 for update",
         [pg.arg_text(t.id)], d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     if len(rows) == 0 {
@@ -586,7 +586,7 @@ fn unlink_tx(c: pg.Conn, t: AccountTx) -> result[bool, str] {
         return err("fault:last_method");
     }
     let del_r = exec(c, "delete from auth_identities where account_id = $1 and provider = 'google'", [pg.arg_text(t.id)], d);
-    guard let _x = del_r else let e = err_of(del_r) {
+    guard let _x = del_r else |e| {
         return err(e);
     }
     return ok(true);
@@ -594,7 +594,7 @@ fn unlink_tx(c: pg.Conn, t: AccountTx) -> result[bool, str] {
 
 fn st_unlink_google(s: Store, id: str) -> result[bool, service.StoreFail] {
     let r = zokor.transaction(s.pg, AccountTx { s: s, id: id }, unlink_tx, pg_deadline(s));
-    guard let _ok = r else let e = err_of(r) {
+    guard let _ok = r else |e| {
         return err(store_fail(e));
     }
     return ok(true);
@@ -604,7 +604,7 @@ fn delete_tx(c: pg.Conn, t: AccountTx) -> result[[bytes], str] {
     let d = pg_deadline(t.s);
     let up = exec(c, "update accounts set status = 'DELETED', deleted_at = coalesce(deleted_at, now()) where id = $1",
                   [pg.arg_text(t.id)], d);
-    guard let _u = up else let e = err_of(up) {
+    guard let _u = up else |e| {
         return err(e);
     }
     return revoke_where(c, t.id, b"", d);
@@ -612,7 +612,7 @@ fn delete_tx(c: pg.Conn, t: AccountTx) -> result[[bytes], str] {
 
 fn st_delete_account(s: Store, id: str) -> result[[bytes], service.StoreFail] {
     let r = zokor.transaction(s.pg, AccountTx { s: s, id: id }, delete_tx, pg_deadline(s));
-    guard let out = r else let e = err_of(r) {
+    guard let out = r else |e| {
         return err(store_fail(e));
     }
     return ok(out);
@@ -620,7 +620,7 @@ fn st_delete_account(s: Store, id: str) -> result[[bytes], service.StoreFail] {
 
 fn one_id(s: Store, sql: str, v: str) -> result[opt[str], service.StoreFail] {
     let r: result[opt[IdRow], str] = zokor.query_one(s.pg, sql, [pg.arg_text(v)], pg_deadline(s));
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(unavailable(e));
     }
     let none_id: opt[str] = none;
@@ -654,20 +654,20 @@ fn google_tx(c: pg.Conn, t: GoogleTx) -> result[service.Created, str] {
              [pg.arg_text(g.subject), pg.arg_text(g.account_id), pg.arg_text(g.email)], d)
     ];
     for st in steps {
-        guard let _ok = st else let e = err_of(st) {
+        guard let _ok = st else |e| {
             return err(e);
         }
     }
     let gr = ledger_store.grant_current_season(c, g.account_id, d);
-    guard let grant = gr else let e = err_of(gr) {
+    guard let grant = gr else |e| {
         return err("season grant: " + e.detail);
     }
     let sr = insert_session(c, g.account_id, g.session, d);
-    guard let _s = sr else let e = err_of(sr) {
+    guard let _s = sr else |e| {
         return err(e);
     }
     let ar = read_account(c, g.account_id, d);
-    guard let account = ar else let e = err_of(ar) {
+    guard let account = ar else |e| {
         return err(e);
     }
     return ok(service.Created { account: account, grant: grant });
@@ -675,7 +675,7 @@ fn google_tx(c: pg.Conn, t: GoogleTx) -> result[service.Created, str] {
 
 fn st_create_google_account(s: Store, g: service.GoogleSignup) -> result[service.Created, service.StoreFail] {
     let r = zokor.transaction(s.pg, GoogleTx { s: s, g: g }, google_tx, pg_deadline(s));
-    guard let out = r else let e = err_of(r) {
+    guard let out = r else |e| {
         return err(store_fail(e));
     }
     return ok(out);
@@ -685,7 +685,7 @@ fn st_link_google(s: Store, id: str, sub: str, email: str) -> result[bool, servi
     let r = pg.pool_query(s.pg,
         "insert into auth_identities (provider, subject, account_id, email_at_link) values ('google', $1, $2, $3)",
         [pg.arg_text(sub), pg.arg_text(id), pg.arg_text(email)], pg_deadline(s));
-    guard let _r = r else let e = err_of(r) {
+    guard let _r = r else |e| {
         return err(store_fail(e));
     }
     return ok(true);
@@ -700,7 +700,7 @@ fn st_insert_audit(s: Store, events: [service.AuditEvent]) -> result[int, str] {
         "nullif(left(e->>'user_agent', 512), ''), coalesce((e->>'detail_json')::jsonb, '{}'::jsonb) " +
         "from jsonb_array_elements($1::jsonb) as e",
         [pg.arg_text(json.encode(events))], pg_deadline(s));
-    guard let _r = r else let e = err_of(r) {
+    guard let _r = r else |e| {
         return err(e);
     }
     return ok(len(events));
@@ -720,7 +720,7 @@ fn st_outbox_sent(s: Store, id: str) -> result[bool, str] {
     let r = pg.pool_query(s.pg,
         "update auth_outbox set sent_at = now(), payload = '{}'::jsonb, last_error = null where id = $1",
         [pg.arg_text(id)], pg_deadline(s));
-    guard let _r = r else let e = err_of(r) {
+    guard let _r = r else |e| {
         return err(e);
     }
     return ok(true);
@@ -730,7 +730,7 @@ fn st_outbox_retry(s: Store, id: str, why: str, delay: int) -> result[bool, str]
     let r = pg.pool_query(s.pg,
         "update auth_outbox set next_attempt_at = now() + make_interval(secs => $3), last_error = left($2, 500) where id = $1",
         [pg.arg_text(id), pg.arg_text(why), pg.arg_int(delay)], pg_deadline(s));
-    guard let _r = r else let e = err_of(r) {
+    guard let _r = r else |e| {
         return err(e);
     }
     return ok(true);
@@ -746,7 +746,7 @@ fn st_sweep_expired(s: Store) -> result[int, str] {
         "delete from auth_outbox where sent_at < now() - interval '7 days'"
     ] {
         let r = pg.pool_query(s.pg, sql, none_args, pg_deadline(s));
-        guard let _r = r else let e = err_of(r) {
+        guard let _r = r else |e| {
             return err(e);
         }
     }
@@ -760,7 +760,7 @@ gc struct RoleRow {
 fn st_roles_of(s: Store, id: str) -> result[[str], service.StoreFail] {
     let r: result[[RoleRow], str] = zokor.query_all(s.pg, "select role from account_roles where account_id = $1::uuid",
                                                    [pg.arg_text(id)], pg_deadline(s));
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(unavailable(e));
     }
     let out: [str] = [];
@@ -774,7 +774,7 @@ fn st_grant_role(s: Store, id: str, role: str) -> result[bool, service.StoreFail
     let r: result[[IdRow], str] = zokor.query_all(s.pg,
         "insert into account_roles (account_id, role) select a.id, $2 from accounts a where a.id = $1::uuid " +
         "on conflict do nothing returning account_id::text as id", [pg.arg_text(id), pg.arg_text(role)], pg_deadline(s));
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(unavailable(e));
     }
     return ok(len(rows) == 1);
@@ -791,7 +791,7 @@ pub fn insert_bot_account(c: pg.Conn, username: str, owner_group: str, d: until)
         "insert into accounts (username, kind, status, leaderboard_eligible, beneficial_owner_group) " +
         "values ($1, 'BOT', 'ACTIVE', false, $2::uuid) on conflict (username) do nothing returning id::text as id",
         [pg.arg_text(username), pg.arg_text(owner_group)], d);
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) != 1 { return err("USERNAME_TAKEN"); }
     return ok(rows[0].id);
 }

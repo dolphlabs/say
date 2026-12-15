@@ -28,7 +28,7 @@ fn st_google_exchange(s: Store, code: str, verifier: str, redirect_uri: str) -> 
     req.body = builder.new_bytes().write_str(body).finish();
     req.max_redirects = 0;
     let r = s.http.send(req, google_deadline(s));
-    guard let resp = r else let e = err_of(r) {
+    guard let resp = r else |e| {
         return err("google token endpoint: " + e);
     }
     let text = strings.from_bytes(resp.body, 0, len(resp.body));
@@ -59,7 +59,7 @@ fn st_google_jwks(s: Store) -> result[service.JwksDoc, str] {
     let req = httpc.new_request("GET", s.google.jwks_url);
     req.max_redirects = 0;
     let r = s.http.send(req, google_deadline(s));
-    guard let resp = r else let e = err_of(r) {
+    guard let resp = r else |e| {
         return err("google jwks: " + e);
     }
     if resp.status != 200 {

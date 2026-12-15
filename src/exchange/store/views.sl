@@ -24,11 +24,11 @@ fn st_ready_views(postgres: Postgres, after_market_id: str, limit: int) -> resul
         "where o.lease_until>clock_timestamp() and v.committed_seq=m.committed_seq and v.book_seq=m.book_seq "+
         "and ($1='' or v.market_id>nullif($1,'')::uuid) order by v.market_id limit $2",
         [pg.arg_text(after_market_id),pg.arg_int(limit)],deadline(postgres));
-    guard let found=rows else let e=err_of(rows) { return err(e); }
+    guard let found=rows else |e| { return err(e); }
     let views:[service.BookView]=[];
     for row in found {
         let decoded:result[service.BookView,str]=json.decode(row.payload);
-        guard let view=decoded else let e=err_of(decoded) { return err("book view decode failed: "+e); }
+        guard let view=decoded else |e| { return err("book view decode failed: "+e); }
         if view.market_id!=row.market_id || view.owner_epoch!=row.owner_epoch ||
            view.committed_seq!=row.committed_seq || view.book_seq!=row.book_seq {
             return err("persisted book view identity mismatch");

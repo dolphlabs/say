@@ -52,7 +52,7 @@ pub fn get_current_season(s: PostgresStandingsStore) -> result[opt[domain.Season
         "(select count(*) from markets m where m.season_id = s.id and m.status not in ('FINALIZED', 'VOIDED'))::int as unfinalized_markets " +
         "from seasons s where s.status in ('ACTIVE', 'CLOSED', 'FINALIZED') order by s.ordinal desc limit 1",
         empty_args, st_dl());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) == 0 {
         let none_val: opt[domain.SeasonInfo] = none;
         return ok(none_val);
@@ -113,7 +113,7 @@ pub fn load_standings_rows(s: PostgresStandingsStore, season_ordinal: int, sort_
     }
 
     let r: result[[StandingsSqlRow], str] = zokor.query_all(s.conn, q, [pg.arg_int(season_ordinal), pg.arg_int(limit_n)], st_dl());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
 
     let out: [domain.StandingsRow] = [];
     for row in rows {
@@ -213,7 +213,7 @@ pub fn recompute_season_standings(s: PostgresStandingsStore, now_ms: int) -> res
         "  computed_at = excluded.computed_at";
 
     let r = pg.pool_query(s.conn, q, [pg.arg_int(now_ms)], st_dl());
-    guard let _n = r else let e = err_of(r) { return err(e); }
+    guard let _n = r else |e| { return err(e); }
     return ok(1);
 }
 
@@ -225,7 +225,7 @@ pub fn freeze_final_standings(s: PostgresStandingsStore, season_id: str, now_ms:
         "where ss.season_id = $1::uuid " +
         "on conflict (season_id, account_id) do nothing";
     let r = pg.pool_query(s.conn, q, [pg.arg_text(season_id), pg.arg_int(now_ms)], st_dl());
-    guard let _n = r else let e = err_of(r) { return err(e); }
+    guard let _n = r else |e| { return err(e); }
     return ok(true);
 }
 

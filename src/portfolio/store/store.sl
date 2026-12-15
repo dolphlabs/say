@@ -73,7 +73,7 @@ fn st_read_balance(s: PostgresPortfolioStore, account_id: str, season_ordinal: i
         "order by s.ordinal desc limit 1",
         [pg.arg_text(account_id), pg.arg_int(season_ordinal)], pg_deadline());
 
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(e);
     }
     guard let row = found else {
@@ -111,7 +111,7 @@ fn st_read_held_shares(s: PostgresPortfolioStore, account_id: str, season_ordina
         "order by w.created_at asc",
         [pg.arg_text(account_id), pg.arg_int(season_ordinal)], pg_deadline());
 
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
 
@@ -151,7 +151,7 @@ fn st_read_positions(s: PostgresPortfolioStore, account_id: str, season_ordinal:
         "order by p.updated_at desc",
         [pg.arg_text(account_id), pg.arg_int(season_ordinal)], pg_deadline());
 
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
 
@@ -195,7 +195,7 @@ fn st_read_results(s: PostgresPortfolioStore, account_id: str, season_ordinal: i
         "order by pr.settled_at desc",
         [pg.arg_text(account_id), pg.arg_int(season_ordinal)], pg_deadline());
 
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
 

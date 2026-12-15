@@ -19,14 +19,14 @@ pub fn refresh_snapshot[C](svc: StandingsService[C], now_ms: int) -> result[bool
     // 1. Recompute standings in db
     let comp_fn = svc.store.recompute_season_standings;
     let comp_res = comp_fn(svc.store.context, now_ms);
-    guard let _ok = comp_res else let e = err_of(comp_res) {
+    guard let _ok = comp_res else |e| {
         return err("recompute failed: " + e);
     }
 
     // 2. Load season info
     let season_fn = svc.store.get_current_season;
     let season_res = season_fn(svc.store.context);
-    guard let opt_season = season_res else let e = err_of(season_res) {
+    guard let opt_season = season_res else |e| {
         return err("get season failed: " + e);
     }
     guard let season = opt_season else {
@@ -36,17 +36,17 @@ pub fn refresh_snapshot[C](svc: StandingsService[C], now_ms: int) -> result[bool
     // 3. Load top 100 for each sort
     let load_fn = svc.store.load_standings_rows;
     let profit_res = load_fn(svc.store.context, season.ordinal, "profit", 100);
-    guard let rows_profit = profit_res else let e = err_of(profit_res) {
+    guard let rows_profit = profit_res else |e| {
         return err("load profit failed: " + e);
     }
 
     let win_res = load_fn(svc.store.context, season.ordinal, "win_rate", 100);
-    guard let rows_win = win_res else let e = err_of(win_res) {
+    guard let rows_win = win_res else |e| {
         return err("load win failed: " + e);
     }
 
     let calls_res = load_fn(svc.store.context, season.ordinal, "calls", 100);
-    guard let rows_calls = calls_res else let e = err_of(calls_res) {
+    guard let rows_calls = calls_res else |e| {
         return err("load calls failed: " + e);
     }
 

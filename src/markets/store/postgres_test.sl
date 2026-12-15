@@ -19,21 +19,21 @@ fn dl() -> until { return until_of(time.mono()+60000000000); }
 fn pool_at(url: str) -> pg.Pool {
     let values: map[str]str={}; values["DATABASE_URL"]=url; values["DB_POOL_SIZE"]="16";
     let r=zokor.pg_from_config(zokor.config_from_values(values));
-    guard let pool=r else let e=err_of(r) { panic(e); }
+    guard let pool=r else |e| { panic(e); }
     return pool;
 }
 fn run(pool: pg.Pool,sql: str,args: [pg.Arg]) {
     let r=pg.pool_query(pool,sql,args,dl());
-    guard let _rows=r else let e=err_of(r) { panic(e); }
+    guard let _rows=r else |e| { panic(e); }
 }
 fn text(pool: pg.Pool,sql: str,args: [pg.Arg]) -> str {
     let r: result[[TextRow],str]=zokor.query_all(pool,sql,args,dl());
-    guard let rows=r else let e=err_of(r) { panic(e); }
+    guard let rows=r else |e| { panic(e); }
     return rows[0].value;
 }
 fn number(pool: pg.Pool,sql: str,args: [pg.Arg]) -> int {
     let r: result[[NumberRow],str]=zokor.query_all(pool,sql,args,dl());
-    guard let rows=r else let e=err_of(r) { panic(e); }
+    guard let rows=r else |e| { panic(e); }
     return rows[0].value;
 }
 fn account(pool: pg.Pool,name: str,role: str) -> str {
@@ -51,9 +51,9 @@ fn rig() -> opt[Rig] {
     run(base,"create database "+name,[]);
     let owner=pool_at(strings.replace(owner_url,"/say_test?","/"+name+"?"));
     let migration=zokor.load_migrations("migrations",zokor.migration_limits());
-    guard let files=migration else let e=err_of(migration) { panic(e); }
+    guard let files=migration else |e| { panic(e); }
     let migrated=zokor.migrate(owner,files,dl());
-    guard let _m=migrated else let e=err_of(migrated) { panic(e); }
+    guard let _m=migrated else |e| { panic(e); }
     let app=pool_at(strings.replace(app_url,"/say_test?","/"+name+"?"));
     let author=account(owner,"creator","creator");
     let curator=account(owner,"curator","curator");
@@ -90,7 +90,7 @@ fn cmd(action: str,id: str,actor: str,version: int,p: domain.Patch,now: int) -> 
 }
 fn changed(r: Rig,c: service.Command) -> domain.Market {
     let result_=mutate(r.store,c);
-    guard let m=result_ else let f=err_of(result_) { panic(f.code+": "+f.detail); }
+    guard let m=result_ else |f| { panic(f.code+": "+f.detail); }
     return m;
 }
 fn run_change(s: Store,c: service.Command) -> result[domain.Market,service.Failed] { return mutate(s,c); }
@@ -137,7 +137,7 @@ fn test_creator_isolation_expired_resume_and_approval_fact_privileges() {
     let m=changed(r,cmd("create",id,r.author,0,full_patch(r),2000));
     let other_creator=account(r.owner,"another.creator","creator");
     let private_=find(r.store,id,other_creator);
-    guard let found=private_ else let f=err_of(private_) { panic(f.code+f.detail); }
+    guard let found=private_ else |f| { panic(f.code+f.detail); }
     if let _m=found { panic("creator read another creator draft"); }
     let anonymous=find(r.store,id,"");
     guard let hidden=anonymous else { panic("find"); }
@@ -195,7 +195,7 @@ fn test_parallel_edits_and_approvals_have_one_winner() {
 fn test_should_approve_a_resolution_source_only_by_someone_other_than_its_creator() {
     guard let r=rig() else { return; }
     let cr=source_create(r.store,r.curator,"Proposed capture","https://example.test/proposed","html",2000);
-    guard let created=cr else let f=err_of(cr) { panic(f.code+f.detail); }
+    guard let created=cr else |f| { panic(f.code+f.detail); }
     let self_=source_approve(r.store,r.curator,created.id,2000);
     if let _s=self_ { panic("creator approved own source"); } else let f=err_of(self_) { assert(f.code=="SELF_APPROVAL_FORBIDDEN",f.code); }
     let creator=source_approve(r.store,r.author,created.id,2000);
@@ -203,10 +203,10 @@ fn test_should_approve_a_resolution_source_only_by_someone_other_than_its_creato
     let missing=source_approve(r.store,r.other,"44444444-4444-4444-a444-444444444444",2000);
     if let _s=missing { panic("approved a missing source"); } else let f=err_of(missing) { assert(f.code=="NOT_FOUND",f.code); }
     let ok_=source_approve(r.store,r.other,created.id,2000);
-    guard let approved=ok_ else let f=err_of(ok_) { panic(f.code+f.detail); }
+    guard let approved=ok_ else |f| { panic(f.code+f.detail); }
     assert(approved.approved);
     let again=source_approve(r.store,r.other,created.id,3000);
-    guard let _again=again else let f=err_of(again) { panic(f.code+f.detail); }
+    guard let _again=again else |f| { panic(f.code+f.detail); }
     assert(text(r.owner,"select approved_by::text as value from resolution_sources where id=$1::uuid",[pg.arg_text(created.id)])==r.other);
     assert(number(r.owner,"select count(*)::bigint as value from audit_events where action='resolution_source.approved'",[])==1);
     close(r);

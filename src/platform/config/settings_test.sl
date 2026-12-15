@@ -25,7 +25,7 @@ fn test_should_read_settings_once_with_spec_defaults() {
     assert(s.exchange.lease_seconds==10 && s.exchange.heartbeat_ns==2000000000);
     assert(s.exchange.reply_wait_ns==300000000 && s.exchange.max_waiters==1024);
     let ok_cfg = zokor.check(cfg);
-    guard let _ok = ok_cfg else let e = err_of(ok_cfg) { panic(e); }
+    guard let _ok = ok_cfg else |e| { panic(e); }
 }
 
 fn test_runtime_heartbeat_and_capacity_settings_are_validated_together() {
@@ -44,7 +44,7 @@ fn test_should_require_a_long_otp_secret() {
     let cfg = values(["PORT", "8080", "OTP_SECRET", "short"]);
     let _s = settings_from(cfg);
     let r = zokor.check(cfg);
-    guard let _ok = r else let e = err_of(r) {
+    guard let _ok = r else |e| {
         assert(strings.contains(e, "OTP_SECRET"), e);
         return;
     }
@@ -56,7 +56,7 @@ fn test_should_refuse_the_console_email_provider_outside_dev() {
     cfg.profile = "prod";
     let _s = settings_from(cfg);
     let r = zokor.check(cfg);
-    guard let _ok = r else let e = err_of(r) {
+    guard let _ok = r else |e| {
         assert(strings.contains(e, "EMAIL_PROVIDER"), e);
         return;
     }
@@ -88,7 +88,7 @@ fn test_should_require_a_sendbyte_key_in_prod() {
     cfg.profile = "prod";
     let _s = settings_from(cfg);
     let r = zokor.check(cfg);
-    guard let _ok = r else let e = err_of(r) {
+    guard let _ok = r else |e| {
         assert(strings.contains(e, "SENDBYTE_API_KEY"), e);
         return;
     }
@@ -99,7 +99,7 @@ fn test_should_refuse_a_partial_cloudinary_setup() {
     let cfg = values(["PORT", "8080", "OTP_SECRET", "0123456789abcdef0123456789abcdef", "CLOUDINARY_CLOUD_NAME", "demo"]);
     let _s = settings_from(cfg);
     let r = zokor.check(cfg);
-    guard let _ok = r else let e = err_of(r) {
+    guard let _ok = r else |e| {
         assert(strings.contains(e, "CLOUDINARY"), e);
         return;
     }

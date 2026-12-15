@@ -14,9 +14,9 @@ fn caller(c: zokor.Ctx[app.App]) -> result[domain.Actor,http.Response] {
 
 fn admin_list(c: zokor.Ctx[app.App]) -> http.Response {
     let ar=caller(c);
-    guard let a=ar else let bad=err_of(ar) { return bad; }
+    guard let a=ar else |bad| { return bad; }
     let sr=markets.snapshot(c.state.markets);
-    guard let s=sr else let f=err_of(sr) { return failure(c,f); }
+    guard let s=sr else |f| { return failure(c,f); }
     let limit=c.query_int("limit",50);
     let skip=0;
     let cursor=c.query("cursor");
@@ -46,22 +46,22 @@ fn admin_list(c: zokor.Ctx[app.App]) -> http.Response {
 fn market_history(c: zokor.Ctx[app.App]) -> http.Response {
     let s=c.state.markets;
     let r=markets.history(s,c.param("id"),c.local("account_id"));
-    guard let body=r else let f=err_of(r) { return failure(c,f); }
+    guard let body=r else |f| { return failure(c,f); }
     return zokor.no_store(zokor.ok_json(body));
 }
 
 fn validate_market(c: zokor.Ctx[app.App]) -> http.Response {
     let ar=caller(c);
-    guard let _a=ar else let bad=err_of(ar) { return bad; }
+    guard let _a=ar else |bad| { return bad; }
     let dr: result[Input,http.Response]=zokor.dto(c);
-    guard let body=dr else let bad=err_of(dr) { return bad; }
+    guard let body=dr else |bad| { return bad; }
     let jr=c.json_body();
     guard let raw=jr else { return zokor.respond(c.errors,"BAD_REQUEST",c.request_id); }
     let pr=patch_of(body,raw);
-    guard let p=pr else let field=err_of(pr) { return zokor.respond_fields(c.errors,"BAD_REQUEST",[zokor.field(field,"Use an RFC3339 timestamp.")],c.request_id); }
+    guard let p=pr else |field| { return zokor.respond_fields(c.errors,"BAD_REQUEST",[zokor.field(field,"Use an RFC3339 timestamp.")],c.request_id); }
     let s=c.state.markets;
     let r=markets.validate_fields(s,c.local("account_id"),p);
-    guard let issues=r else let f=err_of(r) { return failure(c,f); }
+    guard let issues=r else |f| { return failure(c,f); }
     let list=zokor.jarr();
     for p in issues { list.add(zokor.jobj().set_str("code",p.code).set_str("field",p.field).set_str("message",p.message)); }
     return zokor.no_store(zokor.ok_json(zokor.jobj().set_bool("valid",len(issues)==0).set("errors",list).render()));
@@ -69,9 +69,9 @@ fn validate_market(c: zokor.Ctx[app.App]) -> http.Response {
 
 fn source_list(c: zokor.Ctx[app.App]) -> http.Response {
     let ar=caller(c);
-    guard let _a=ar else let bad=err_of(ar) { return bad; }
+    guard let _a=ar else |bad| { return bad; }
     let sr=markets.snapshot(c.state.markets);
-    guard let s=sr else let f=err_of(sr) { return failure(c,f); }
+    guard let s=sr else |f| { return failure(c,f); }
     let items=zokor.jarr();
     for source in s.sources {
         items.add(zokor.jobj().set_str("id",source.id).set_str("name",source.name).set_str("url_pattern",source.url_pattern)
@@ -82,15 +82,15 @@ fn source_list(c: zokor.Ctx[app.App]) -> http.Response {
 
 fn source_create(c: zokor.Ctx[app.App]) -> http.Response {
     let dr: result[SourceDto,http.Response]=zokor.dto(c);
-    guard let body=dr else let bad=err_of(dr) { return bad; }
+    guard let body=dr else |bad| { return bad; }
     let s=c.state.markets;
     let r=markets.create_source(s,c.local("account_id"),body.name,body.url_pattern,body.kind);
-    guard let source=r else let f=err_of(r) { return failure(c,f); }
+    guard let source=r else |f| { return failure(c,f); }
     return zokor.created(zokor.jobj().set_str("id",source.id).set_str("name",source.name).set_bool("approved",false).render(),"/v1/admin/resolution-sources/"+source.id);
 }
 
 fn source_approve(c: zokor.Ctx[app.App]) -> http.Response {
     let r=markets.approve_source(c.state.markets,c.local("account_id"),c.param("id"));
-    guard let source=r else let f=err_of(r) { return failure(c,f); }
+    guard let source=r else |f| { return failure(c,f); }
     return zokor.no_store(zokor.ok_json(zokor.jobj().set_str("id",source.id).set_str("name",source.name).set_bool("approved",source.approved).render()));
 }

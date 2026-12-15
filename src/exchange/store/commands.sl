@@ -17,13 +17,13 @@ fn sync_lifecycle_tx(conn: pg.Conn,arg: LifecycleArg) -> result[int,str] {
     let season=pg.query(conn,
         "select s.id from seasons s join markets m on m.season_id=s.id where m.id=$1::uuid for share of s",
         [pg.arg_text(arg.market_id)],deadline(arg.postgres));
-    guard let _season=season else let e=err_of(season) { return err(e); }
+    guard let _season=season else |e| { return err(e); }
     let facts:result[[LifecycleRow],str]=zokor.conn_query_all(conn,
         "select m.status,m.book_mode as mode,m.version,"+
         "(s.status<>'ACTIVE' or s.ends_at<=clock_timestamp() or m.close_at<=clock_timestamp()) as expired,"+
         "gen_random_uuid()::text as command_ref from markets m join seasons s on s.id=m.season_id "+
         "where m.id=$1::uuid for no key update of m",[pg.arg_text(arg.market_id)],deadline(arg.postgres));
-    guard let rows=facts else let e=err_of(facts) { return err(e); }
+    guard let rows=facts else |e| { return err(e); }
     if len(rows)!=1 { return err("MARKET_NOT_FOUND"); }
     let fact=rows[0];
     let kind="";
@@ -41,12 +41,12 @@ fn sync_lifecycle_tx(conn: pg.Conn,arg: LifecycleArg) -> result[int,str] {
             market_id:arg.market_id,command_ref:fact.command_ref,command_type:kind,order_id:"",
             source_key:"lifecycle:"+kind+":"+to_str(fact.version),payload:json.encode(command),bucket_start:0
         } });
-        guard let _enqueued=enqueued else let e=err_of(enqueued) { return err(e); }
+        guard let _enqueued=enqueued else |e| { return err(e); }
     }
     let counts:result[[PendingCountRow],str]=zokor.conn_query_all(conn,
         "select count(*)::bigint as pending from market_commands where market_id=$1::uuid and state='PENDING'",
         [pg.arg_text(arg.market_id)],deadline(arg.postgres));
-    guard let count=counts else let e=err_of(counts) { return err(e); }
+    guard let count=counts else |e| { return err(e); }
     return ok(count[0].pending);
 }
 
@@ -148,7 +148,7 @@ fn st_enqueue_cancel_owned(postgres: Postgres, order_id: str, account_id: str,
     let enqueued=zokor.transaction(postgres.pool,
         CancelOwnedArg { postgres:postgres,order_id:order_id,account_id:account_id,command_ref:command_ref },
         enqueue_cancel_owned_tx,deadline(postgres));
-    guard let receipt=enqueued else let e=err_of(enqueued) { return err(runtime_failure(e)); }
+    guard let receipt=enqueued else |e| { return err(runtime_failure(e)); }
     return ok(receipt);
 }
 
@@ -156,7 +156,7 @@ fn enqueue_cancel_owned_tx(conn: pg.Conn,arg: CancelOwnedArg) -> result[service.
     let order:result[[CancelMarketRow],str]=zokor.conn_query_all(conn,
         "select market_id::text as market_id from orders where id=$1::uuid and account_id=$2::uuid",
         [pg.arg_text(arg.order_id),pg.arg_text(arg.account_id)],deadline(arg.postgres));
-    guard let rows=order else let e=err_of(order) { return err(e); }
+    guard let rows=order else |e| { return err(e); }
     if len(rows)!=1 { return err("ORDER_NOT_FOUND"); }
     let command=core.Command {
         kind:"Cancel",seq:0,ref:arg.command_ref,order:core.empty_order(),order_id:arg.order_id,
@@ -174,7 +174,7 @@ fn st_enqueue_cancel_all(postgres: Postgres, market_id: str, account_id: str,
     let enqueued = zokor.transaction(postgres.pool,
         CancelAllArg { postgres: postgres, market_id: market_id, account_id: account_id, command_ref: command_ref },
         enqueue_cancel_all_tx, deadline(postgres));
-    guard let receipt = enqueued else let e = err_of(enqueued) { return err(runtime_failure(e)); }
+    guard let receipt = enqueued else |e| { return err(runtime_failure(e)); }
     return ok(receipt);
 }
 
@@ -188,7 +188,7 @@ fn enqueue_cancel_all_tx(conn: pg.Conn, arg: CancelAllArg) -> result[service.Enq
         "select command_ref::text as command_ref,bucket::integer as queue_bucket,existing " +
         "from say_runtime_reserve($1::uuid,$2::uuid,'CancelAll',$3,0)",
         [pg.arg_text(arg.market_id), pg.arg_text(arg.command_ref), pg.arg_text(source_key)], deadline(arg.postgres));
-    guard let reservations = reserved else let e = err_of(reserved) { return err(e); }
+    guard let reservations = reserved else |e| { return err(e); }
     if len(reservations) != 1 { return err("RUNTIME_RESERVATION_EMPTY"); }
     let reservation = reservations[0];
     if reservation.existing {
@@ -200,7 +200,7 @@ fn enqueue_cancel_all_tx(conn: pg.Conn, arg: CancelAllArg) -> result[service.Enq
         "select say_runtime_enqueue($1::uuid,$2::uuid,'CancelAll',null,$3,$4::jsonb)",
         [pg.arg_text(arg.market_id), pg.arg_text(arg.command_ref),
          pg.arg_text(source_key), pg.arg_text(json.encode(command))], deadline(arg.postgres));
-    guard let _inserted = inserted else let e = err_of(inserted) { return err(e); }
+    guard let _inserted = inserted else |e| { return err(e); }
     return ok(service.EnqueueResult {
         command_ref: reservation.command_ref, queue_bucket: reservation.queue_bucket, existing: false
     });
@@ -211,13 +211,13 @@ fn enqueue_cancel_tx(conn: pg.Conn, arg: CancelWriteArg) -> result[service.Enque
     let order: result[[CancelOrderRow],str]=zokor.conn_query_all(conn,
         "select status from orders where id=$1::uuid and market_id=$2::uuid and account_id=$3::uuid",
         [pg.arg_text(arg.order_id),pg.arg_text(arg.market_id),pg.arg_text(arg.account_id)],deadline(arg.postgres));
-    guard let order_rows=order else let e=err_of(order) { return err(e); }
+    guard let order_rows=order else |e| { return err(e); }
     if len(order_rows)!=1 { return err("ORDER_NOT_FOUND"); }
     let pending: result[[PendingCancelRow],str]=zokor.conn_query_all(conn,
         "select id::text as command_ref,queue_bucket::integer as queue_bucket from market_commands " +
         "where order_id=$1::uuid and command_type='Cancel' order by command_id limit 1",
         [pg.arg_text(arg.order_id)],deadline(arg.postgres));
-    guard let pending_rows=pending else let e=err_of(pending) { return err(e); }
+    guard let pending_rows=pending else |e| { return err(e); }
     if len(pending_rows)>0 {
         return ok(service.EnqueueResult {
             command_ref:pending_rows[0].command_ref,queue_bucket:pending_rows[0].queue_bucket,existing:true
@@ -230,7 +230,7 @@ fn enqueue_cancel_tx(conn: pg.Conn, arg: CancelWriteArg) -> result[service.Enque
         "select command_ref::text as command_ref,bucket::integer as queue_bucket,existing " +
         "from say_runtime_reserve($1::uuid,$2::uuid,'Cancel',$3,0)",
         [pg.arg_text(arg.market_id),pg.arg_text(arg.command_ref),pg.arg_text(arg.source_key)],deadline(arg.postgres));
-    guard let reservations=reserved else let e=err_of(reserved) { return err(e); }
+    guard let reservations=reserved else |e| { return err(e); }
     if len(reservations)!=1 { return err("RUNTIME_RESERVATION_EMPTY"); }
     let reservation=reservations[0];
     if reservation.existing {
@@ -242,7 +242,7 @@ fn enqueue_cancel_tx(conn: pg.Conn, arg: CancelWriteArg) -> result[service.Enque
         "select say_runtime_enqueue($1::uuid,$2::uuid,'Cancel',$3::uuid,$4,$5::jsonb)",
         [pg.arg_text(arg.market_id),pg.arg_text(arg.command_ref),pg.arg_text(arg.order_id),
          pg.arg_text(arg.source_key),pg.arg_text(arg.payload)],deadline(arg.postgres));
-    guard let _inserted=inserted else let e=err_of(inserted) { return err(e); }
+    guard let _inserted=inserted else |e| { return err(e); }
     return ok(service.EnqueueResult {
         command_ref:reservation.command_ref,queue_bucket:reservation.queue_bucket,existing:false
     });
@@ -260,7 +260,7 @@ fn enqueue_tx(conn: pg.Conn, arg: CommandWriteArg) -> result[service.EnqueueResu
             pg.arg_text(command.source_key),
             pg.arg_int(command.bucket_start)
         ], deadline(arg.postgres));
-    guard let reserved_rows = reserved_result else let e = err_of(reserved_result) { return err(e); }
+    guard let reserved_rows = reserved_result else |e| { return err(e); }
     if len(reserved_rows) == 0 { return err("RUNTIME_RESERVATION_EMPTY"); }
     let reservation = reserved_rows[0];
     if reservation.existing {
@@ -281,7 +281,7 @@ fn enqueue_tx(conn: pg.Conn, arg: CommandWriteArg) -> result[service.EnqueueResu
             pg.arg_text(command.source_key),
             pg.arg_text(command.payload)
         ], deadline(arg.postgres));
-    guard let _rows = inserted else let e = err_of(inserted) { return err(e); }
+    guard let _rows = inserted else |e| { return err(e); }
     return ok(service.EnqueueResult {
         command_ref: reservation.command_ref,
         queue_bucket: reservation.queue_bucket,
@@ -293,12 +293,12 @@ fn load_pending_tx(conn: pg.Conn, arg: PendingArg) -> result[service.CommandBatc
     let locked = pg.query(conn,
         "select pg_advisory_xact_lock(73101,hashtext($1::uuid::text))",
         [pg.arg_text(arg.market_id)], deadline(arg.postgres));
-    guard let _lock = locked else let e = err_of(locked) { return err(e); }
+    guard let _lock = locked else |e| { return err(e); }
 
     let frontier_result: result[[FrontierRow], str] = zokor.conn_query_all(conn,
         "select coalesce(max(command_id),0)::bigint as frontier from market_commands where market_id=$1::uuid",
         [pg.arg_text(arg.market_id)], deadline(arg.postgres));
-    guard let frontier_rows = frontier_result else let e = err_of(frontier_result) { return err(e); }
+    guard let frontier_rows = frontier_result else |e| { return err(e); }
     let frontier = frontier_rows[0].frontier;
 
     let command_result: result[[CommandRow], str] = zokor.conn_query_all(conn,
@@ -313,7 +313,7 @@ fn load_pending_tx(conn: pg.Conn, arg: PendingArg) -> result[service.CommandBatc
             pg.arg_int(frontier),
             pg.arg_int(arg.limit)
         ], deadline(arg.postgres));
-    guard let commands = command_result else let e = err_of(command_result) { return err(e); }
+    guard let commands = command_result else |e| { return err(e); }
     let result_commands: [service.QueuedCommand] = [];
     for command in commands {
         push(result_commands, service.QueuedCommand {

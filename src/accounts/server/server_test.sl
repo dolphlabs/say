@@ -43,14 +43,14 @@ fn rig() -> opt[Rig] {
     let cfg = zokor.config_from_values(m);
     let settings = config.settings_from(cfg);
     let dr = db.open(cfg);
-    guard let d = dr else let e = err_of(dr) { panic(e); }
+    guard let d = dr else |e| { panic(e); }
     let ms = zokor.load_migrations("migrations", zokor.migration_limits());
-    guard let loaded = ms else let e = err_of(ms) { panic(e); }
+    guard let loaded = ms else |e| { panic(e); }
     let applied = zokor.migrate(d.pool, loaded, d10());
-    guard let _n = applied else let e = err_of(applied) { panic(e); }
+    guard let _n = applied else |e| { panic(e); }
     prepare_ledger(d);
     let cr = cache.open(cfg);
-    guard let c = cr else let e = err_of(cr) { panic(e); }
+    guard let c = cr else |e| { panic(e); }
     if let pool = c.pool {
         let conn_r = redis.acquire(pool, d10());
         guard let conn = conn_r else { panic("redis"); }
@@ -59,7 +59,7 @@ fn rig() -> opt[Rig] {
     }
     let mail = email.in_memory();
     let ar = app.for_tests(settings, d, c, mail);
-    guard let state = ar else let e = err_of(ar) { panic(e); }
+    guard let state = ar else |e| { panic(e); }
     let r = zokor.new_router(state);
     web.register_common(r.errors);
     mount(r);
@@ -105,7 +105,7 @@ fn test_totp_step_up_is_bound_to_the_authenticated_session() {
     assert(zokor.resp_status(enrolled) == 200, zokor.resp_text(enrolled));
     let secret_text = zokor.resp_json(enrolled).get("secret").str_or("");
     let decoded = domain.base32_decode(secret_text);
-    guard let secret = decoded else let e = err_of(decoded) { panic(e); }
+    guard let secret = decoded else |e| { panic(e); }
     let code = domain.totp_code_at(secret, (time.wall() / 1000000000) as int);
     let verified = post(g.r, "/v1/me/2fa/verify", "{\"code\":\"" + code + "\"}", person.cookie);
     assert(zokor.resp_status(verified) == 200, zokor.resp_text(verified));
@@ -148,7 +148,7 @@ fn test_operator_reads_and_approvals_require_roles_and_step_up() {
     assert(zokor.resp_json(me).get("roles").size() == 0, zokor.resp_text(me));
     let id = zokor.resp_json(me).get("id").str_or("");
     let granted = accounts.grant_role(g.r.state.accounts, id, "super_admin");
-    guard let _ok = granted else let e = err_of(granted) { panic(e.detail); }
+    guard let _ok = granted else |e| { panic(e.detail); }
     let operator = get(g.r, "/v1/me", person.cookie);
     assert(zokor.resp_json(operator).get("roles").at(0).str_or("") == "super_admin", zokor.resp_text(operator));
     assert(zokor.resp_status(get(g.r, "/v1/admin/approvals", person.cookie)) == 200);
@@ -403,7 +403,7 @@ fn prepare_ledger(d: db.Db) {
     guard let anchor = ar else { panic("anchor"); }
     let tick = st.tick;
     let r = tick(st.context, timez.now(), anchor);
-    guard let _rep = r else let e = err_of(r) { panic("season tick: " + e); }
+    guard let _rep = r else |e| { panic("season tick: " + e); }
     let pr = db.run(d,
         "with op as (insert into accounts (username, email, status, email_verified_at) " +
         "select 'policyop', 'policyop@test.say', 'ACTIVE', now() " +
@@ -412,5 +412,5 @@ fn prepare_ledger(d: db.Db) {
         "insert into issuance_policies (amount, season_cap, status, proposed_by, approved_at) " +
         "select 1000, 1000000000000, 'APPROVED', id, now() from op",
         d10());
-    guard let _p = pr else let e = err_of(pr) { panic("policy: " + e); }
+    guard let _p = pr else |e| { panic("policy: " + e); }
 }

@@ -13,7 +13,7 @@ pub fn request(c: pg.Conn, kind: str, subject_type: str, subject_id: str, hash: 
         "insert into approval_state(approval_id) select id from r returning approval_id::text as id",
         [pg.arg_text(kind),pg.arg_text(subject_type),pg.arg_text(subject_id),pg.arg_text(hash),pg.arg_text(requester),
          pg.arg_int(round),pg.arg_int(slot),pg.arg_text(reason),pg.arg_int(now)],d);
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     return ok(rows[0].id);
 }
 
@@ -25,7 +25,7 @@ pub fn pending(c: pg.Conn, kind: str, subject_id: str, hash: str, d: until) -> r
         "from approval_requests r join approval_state s on s.approval_id=r.id " +
         "where r.kind=$1 and r.subject_id=$2::uuid and r.payload_hash=$3 and s.status='pending' order by r.slot limit 1 for update of s",
         [pg.arg_text(kind),pg.arg_text(subject_id),pg.arg_text(hash)],d);
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     let missing: opt[service.Request] = none;
     if len(rows) == 0 { return ok(missing); }
     return ok(some(rows[0]));
@@ -40,14 +40,14 @@ pub fn decide(c: pg.Conn, r: service.Request, actor: str, decision: str, note: s
         "update approval_state s set status=$3,decision_id=d.id,version=version+1 from d " +
         "where s.approval_id=$1::uuid and s.status='pending' and s.version=$6 returning s.approval_id::text as id",
         [pg.arg_text(r.id),pg.arg_text(actor),pg.arg_text(decision),pg.arg_text(note),pg.arg_int(now),pg.arg_int(r.version)],d);
-    guard let rows = written else let e = err_of(written) { return err(e); }
+    guard let rows = written else |e| { return err(e); }
     if len(rows) != 1 { return err("STALE_APPROVAL"); }
     let payload = zokor.jobj().set_str("approval_id",r.id).set_str("kind",r.kind).set_str("subject_id",r.subject_id)
         .set_str("payload_hash",r.payload_hash).set_str("decision",decision);
     let emitted = pg.query(c,
         "insert into outbox_events(type,payload,created_at) values('approval.decided',$1::jsonb,to_timestamp($2/1000.0))",
         [pg.arg_text(payload.render()),pg.arg_int(now)],d);
-    guard let _n = emitted else let e = err_of(emitted) { return err(e); }
+    guard let _n = emitted else |e| { return err(e); }
     return ok(true);
 }
 
@@ -58,7 +58,7 @@ pub fn stale(c: pg.Conn, kind: str, subject_id: str, reason: str, now: int, d: u
         "insert into approval_transitions(approval_id,from_status,to_status,reason,at) " +
         "select approval_id,'pending','stale',$3,to_timestamp($4/1000.0) from changed",
         [pg.arg_text(kind),pg.arg_text(subject_id),pg.arg_text(reason),pg.arg_int(now)],d);
-    guard let _n = r else let e = err_of(r) { return err(e); }
+    guard let _n = r else |e| { return err(e); }
     return ok(true);
 }
 
@@ -66,7 +66,7 @@ pub fn applied(c: pg.Conn, approval_id: str, subject_id: str, now: int, d: until
     let r = pg.query(c,
         "insert into approval_applications(approval_id,subject_id,applied_at) values($1::uuid,$2::uuid,to_timestamp($3/1000.0)) on conflict do nothing",
         [pg.arg_text(approval_id),pg.arg_text(subject_id),pg.arg_int(now)],d);
-    guard let _n = r else let e = err_of(r) { return err(e); }
+    guard let _n = r else |e| { return err(e); }
     return ok(true);
 }
 
@@ -97,7 +97,7 @@ pub fn load_by_id(c: pg.Conn, approval_id: str, d: until) -> result[opt[service.
         "from approval_requests r join approval_state s on s.approval_id = r.id " +
         "where r.id = $1::uuid",
         [pg.arg_text(approval_id)], d);
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) == 0 {
         let none_val: opt[service.Request] = none;
         return ok(none_val);
@@ -120,7 +120,7 @@ pub fn list_inbox(c: pg.Conn, status_filter: str, kind_filter: str, d: until) ->
         "order by r.created_at desc limit 50";
 
     let r: result[[InboxRow], str] = zokor.conn_query_all(c, q, [pg.arg_text(status_filter), pg.arg_text(kind_filter)], d);
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
 
     let out: [service.ApprovalInboxItem] = [];
     for row in rows {
@@ -151,7 +151,7 @@ pub fn list_inbox(c: pg.Conn, status_filter: str, kind_filter: str, d: until) ->
 
 fn st_request(pool: pg.Pool, kind: str, subject_type: str, subject_id: str, hash: str, requester: str, round: int, slot: int, reason: str, now: int) -> result[str, str] {
     let conn_r = pg.acquire(pool, app_dl());
-    guard let conn = conn_r else let e = err_of(conn_r) { return err(e); }
+    guard let conn = conn_r else |e| { return err(e); }
     let r = request(conn, kind, subject_type, subject_id, hash, requester, round, slot, reason, now, app_dl());
     pg.release(pool, conn);
     return r;
@@ -159,7 +159,7 @@ fn st_request(pool: pg.Pool, kind: str, subject_type: str, subject_id: str, hash
 
 fn st_load_by_id(pool: pg.Pool, id: str) -> result[opt[service.Request], str] {
     let conn_r = pg.acquire(pool, app_dl());
-    guard let conn = conn_r else let e = err_of(conn_r) { return err(e); }
+    guard let conn = conn_r else |e| { return err(e); }
     let r = load_by_id(conn, id, app_dl());
     pg.release(pool, conn);
     return r;
@@ -167,7 +167,7 @@ fn st_load_by_id(pool: pg.Pool, id: str) -> result[opt[service.Request], str] {
 
 fn st_list_inbox(pool: pg.Pool, status_filter: str, kind_filter: str) -> result[[service.ApprovalInboxItem], str] {
     let conn_r = pg.acquire(pool, app_dl());
-    guard let conn = conn_r else let e = err_of(conn_r) { return err(e); }
+    guard let conn = conn_r else |e| { return err(e); }
     let r = list_inbox(conn, status_filter, kind_filter, app_dl());
     pg.release(pool, conn);
     return r;
@@ -175,7 +175,7 @@ fn st_list_inbox(pool: pg.Pool, status_filter: str, kind_filter: str) -> result[
 
 fn st_decide(pool: pg.Pool, req: service.Request, actor: str, decision: str, note: str, now: int) -> result[bool, str] {
     let conn_r = pg.acquire(pool, app_dl());
-    guard let conn = conn_r else let e = err_of(conn_r) { return err(e); }
+    guard let conn = conn_r else |e| { return err(e); }
     let r = decide(conn, req, actor, decision, note, now, app_dl());
     pg.release(pool, conn);
     return r;

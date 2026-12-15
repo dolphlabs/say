@@ -119,7 +119,7 @@ fn view[C](l: Ledger[C], s: domain.Season) -> SeasonView {
 pub fn current_season[C](l: Ledger[C]) -> result[opt[SeasonView], Failed] {
     let f = l.store.current;
     let r = f(l.store.context);
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(fail(Why.Unavailable, e));
     }
     let none_view: opt[SeasonView] = none;
@@ -135,7 +135,7 @@ pub fn season[C](l: Ledger[C], ordinal: int) -> result[SeasonView, Failed] {
     }
     let f = l.store.by_ordinal;
     let r = f(l.store.context, ordinal);
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(fail(Why.Unavailable, e));
     }
     guard let s = found else {
@@ -146,7 +146,7 @@ pub fn season[C](l: Ledger[C], ordinal: int) -> result[SeasonView, Failed] {
 
 pub fn current_season_end[C](l: Ledger[C]) -> result[opt[timez.Time], str] {
     let r = current_season(l);
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(e.detail);
     }
     let none_end: opt[timez.Time] = none;
@@ -171,7 +171,7 @@ pub fn season_selector(raw: str) -> result[int, Failed] {
 pub fn balance[C](l: Ledger[C], account_id: str, ordinal: int) -> result[Balance, Failed] {
     let f = l.store.balance;
     let r = f(l.store.context, account_id, ordinal);
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(fail(Why.Unavailable, e));
     }
     guard let b = found else {
@@ -186,7 +186,7 @@ pub fn ledger_page[C](l: Ledger[C], account_id: str, ordinal: int, cursor: str, 
     }
     let f = l.store.ledger_page;
     let r = f(l.store.context, account_id, ordinal, cursor, limit);
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         if e == "bad cursor" {
             return err(fail(Why.BadRequest, e));
         }
@@ -217,13 +217,13 @@ pub fn summary[C](l: Ledger[C], account_id: str) -> result[Summary, Failed] {
     let hb = spawn fetch_balance(l, account_id);
     let sr = join_wait(hs);
     let br = join_wait(hb);
-    guard let s_outer = sr else let e = err_of(sr) {
+    guard let s_outer = sr else |e| {
         return err(fail(Why.Unavailable, e));
     }
-    guard let b_outer = br else let e = err_of(br) {
+    guard let b_outer = br else |e| {
         return err(fail(Why.Unavailable, e));
     }
-    guard let season_view = s_outer else let e = err_of(s_outer) {
+    guard let season_view = s_outer else |e| {
         return err(e);
     }
     let none_b: opt[Balance] = none;
@@ -241,7 +241,7 @@ pub fn summary[C](l: Ledger[C], account_id: str) -> result[Summary, Failed] {
 pub fn halt_state[C](l: Ledger[C]) -> result[Halt, Failed] {
     let f = l.store.halt_state;
     let r = f(l.store.context);
-    guard let h = r else let e = err_of(r) {
+    guard let h = r else |e| {
         return err(fail(Why.Unavailable, e));
     }
     return ok(h);
@@ -253,7 +253,7 @@ pub fn clear_halt[C](l: Ledger[C], actor: str, reason: str) -> result[bool, Fail
     }
     let f = l.store.halt_clear;
     let r = f(l.store.context, actor, reason);
-    guard let _ok = r else let e = err_of(r) {
+    guard let _ok = r else |e| {
         return err(fail(Why.Unavailable, e));
     }
     signal(l, "warn", "trading_halt.cleared", 0, "trading halt cleared by " + actor + ": " + reason);
@@ -263,7 +263,7 @@ pub fn clear_halt[C](l: Ledger[C], actor: str, reason: str) -> result[bool, Fail
 pub fn latest_recon[C](l: Ledger[C]) -> result[opt[ReconRun], Failed] {
     let f = l.store.recon_latest;
     let r = f(l.store.context);
-    guard let run = r else let e = err_of(r) {
+    guard let run = r else |e| {
         return err(fail(Why.Unavailable, e));
     }
     return ok(run);
@@ -273,7 +273,7 @@ pub fn latest_recon[C](l: Ledger[C]) -> result[opt[ReconRun], Failed] {
 pub fn request_recon[C](l: Ledger[C], actor: str) -> result[str, Failed] {
     let f = l.store.recon_request;
     let r = f(l.store.context, actor);
-    guard let id = r else let e = err_of(r) {
+    guard let id = r else |e| {
         return err(fail(Why.Unavailable, e));
     }
     select {
@@ -289,7 +289,7 @@ pub fn propose_policy[C](l: Ledger[C], amount: int, cap: int, operator: str) -> 
     }
     let f = l.store.policy_propose;
     let r = f(l.store.context, amount, cap, operator);
-    guard let id = r else let e = err_of(r) {
+    guard let id = r else |e| {
         return err(fail(Why.BadRequest, e));
     }
     return ok(id);
@@ -298,7 +298,7 @@ pub fn propose_policy[C](l: Ledger[C], amount: int, cap: int, operator: str) -> 
 pub fn approve_policy[C](l: Ledger[C], policy_id: str, operator: str) -> result[PolicyView, Failed] {
     let f = l.store.policy_approve;
     let r = f(l.store.context, policy_id, operator);
-    guard let v = r else let e = err_of(r) {
+    guard let v = r else |e| {
         return err(fail(Why.BadRequest, e));
     }
     return ok(v);
@@ -307,7 +307,7 @@ pub fn approve_policy[C](l: Ledger[C], policy_id: str, operator: str) -> result[
 pub fn policies[C](l: Ledger[C]) -> result[[PolicyView], Failed] {
     let f = l.store.policies;
     let r = f(l.store.context);
-    guard let vs = r else let e = err_of(r) {
+    guard let vs = r else |e| {
         return err(fail(Why.Unavailable, e));
     }
     return ok(vs);

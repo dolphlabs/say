@@ -69,7 +69,7 @@ fn stream_open(c: zokor.Ctx[app.App]) -> http.Response {
     let session_id = "";
     if len(token) > 0 {
         let r = app.authenticate(c.state, token);
-        guard let found = r else let e = err_of(r) {
+        guard let found = r else |e| {
             c.state.settings.server.logger.error("stream", "session lookup failed: " + e);
             return zokor.respond(c.errors, "UNAVAILABLE", c.request_id);
         }

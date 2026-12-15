@@ -60,7 +60,7 @@ pub fn int_array(xs: [int]) -> str {
 
 fn exec(c: pg.Conn, sql: str, args: [pg.Arg], d: until) -> result[int, str] {
     let r = pg.query(c, sql, args, d);
-    guard let _rows = r else let e = err_of(r) {
+    guard let _rows = r else |e| {
         return err(e);
     }
     return ok(0);
@@ -131,7 +131,7 @@ fn existing(c: pg.Conn, key: str, d: until) -> result[opt[TxRow], str] {
     let r: result[[TxRow], str] = zokor.conn_query_all(c,
         "select id, public_id::text as public_id, payload_hash from ledger_transactions where business_key = $1",
         [pg.arg_text(key)], d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     let none_row: opt[TxRow] = none;
@@ -144,7 +144,7 @@ fn existing(c: pg.Conn, key: str, d: until) -> result[opt[TxRow], str] {
 fn opened_holds(c: pg.Conn, tx_id: int, d: until) -> result[[str], str] {
     let r: result[[IdRow], str] = zokor.conn_query_all(c,
         "select id::text as id from holds where opened_tx = $1 order by id", [pg.arg_int(tx_id)], d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     let out: [str] = [];
@@ -163,7 +163,7 @@ fn replay(c: pg.Conn, tx: domain.LedgerTx, row: TxRow, hash: bytes, d: until) ->
         return err(e);
     }
     let hr = opened_holds(c, row.id, d);
-    guard let holds = hr else let e = err_of(hr) {
+    guard let holds = hr else |e| {
         return err(store_err(e));
     }
     return ok(domain.Posted { tx_id: row.id, public_id: row.public_id, replayed: true, hold_ids: holds });
@@ -176,7 +176,7 @@ fn mark_posted(c: pg.Conn, d: until) -> opt[domain.LedgerError] {
     let r: result[[MarkRow], str] = zokor.conn_query_all(c,
         "select coalesce(current_setting('say.ledger_posted', true), '') as before, " +
         "set_config('say.ledger_posted', '1', true) as after", none_args, d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return some(store_err(e));
     }
     if len(rows) == 1 && rows[0].before == "1" {
@@ -191,7 +191,7 @@ fn season_status(c: pg.Conn, season_id: str, lock: bool, d: until) -> result[str
         sql = "select status from seasons where id = $1::uuid for share";
     }
     let r: result[[StatusRow], str] = zokor.conn_query_all(c, sql, [pg.arg_text(season_id)], d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(store_err(e));
     }
     if len(rows) == 0 {
@@ -255,7 +255,7 @@ fn lock_wallets(c: pg.Conn, season_id: str, txs: [domain.LedgerTx], d: until) ->
             "on conflict (season_id, owner_id, asset_key) do nothing",
             [pg.arg_text(season_id), pg.arg_text(text_array(kinds)), pg.arg_text(text_array(owners)),
              pg.arg_text(text_array(assets))], d);
-        guard let _i = ins else let e = err_of(ins) {
+        guard let _i = ins else |e| {
             return err(store_err(e));
         }
         let lr: result[[WalletRow], str] = zokor.conn_query_all(c,
@@ -264,7 +264,7 @@ fn lock_wallets(c: pg.Conn, season_id: str, txs: [domain.LedgerTx], d: until) ->
             "and (owner_id, asset_key) in (select * from unnest($2::text[], $3::text[])) " +
             "order by season_id, owner_id collate \"C\", asset_key collate \"C\" for update",
             [pg.arg_text(season_id), pg.arg_text(text_array(owners)), pg.arg_text(text_array(assets))], d);
-        guard let rows = lr else let e = err_of(lr) {
+        guard let rows = lr else |e| {
             return err(store_err(e));
         }
         for w in rows {
@@ -300,7 +300,7 @@ fn lock_wallets(c: pg.Conn, season_id: str, txs: [domain.LedgerTx], d: until) ->
             "where season_id = $1::uuid and owner_kind = 'system' " +
             "and (owner_id, asset_key) in (select * from unnest($2::text[], $3::text[]))",
             [pg.arg_text(season_id), pg.arg_text(text_array(s_owners)), pg.arg_text(text_array(s_assets))], d);
-        guard let rows = sr else let e = err_of(sr) {
+        guard let rows = sr else |e| {
             return err(store_err(e));
         }
         sys = rows;
@@ -329,7 +329,7 @@ fn read_hold_row(c: pg.Conn, id: str, d: until) -> result[opt[HoldRow], str] {
         "h.wallet_id::text as wallet_id " +
         "from holds h join wallets w on w.id = h.wallet_id where h.id = $1::uuid",
         [pg.arg_text(id)], d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     let none_row: opt[HoldRow] = none;
@@ -351,7 +351,7 @@ fn apply_holds(c: pg.Conn, tx: domain.LedgerTx, tx_id: int, l: Locked, d: until)
                 "values ($1::uuid, $2::uuid, $3, $4, $5, $6, 'open', $7) returning id::text as id",
                 [pg.arg_text(wallet), pg.arg_text(tx.season_id), pg.arg_text(h.asset_key), pg.arg_int(h.amount),
                  pg.arg_text(tx.ref_type), pg.arg_text(tx.ref_id), pg.arg_int(tx_id)], d);
-            guard let rows = r else let e = err_of(r) {
+            guard let rows = r else |e| {
                 return err(store_err(e));
             }
             push(opened, rows[0].id);
@@ -371,14 +371,14 @@ fn apply_holds(c: pg.Conn, tx: domain.LedgerTx, tx_id: int, l: Locked, d: until)
         }
         let ur: result[[IdRow], str] = zokor.conn_query_all(c, sql,
             [pg.arg_text(h.hold_id), pg.arg_int(h.amount), pg.arg_text(wallet), pg.arg_text(tx.season_id)], d);
-        guard let updated = ur else let e = err_of(ur) {
+        guard let updated = ur else |e| {
             return err(store_err(e));
         }
         if len(updated) == 1 {
             continue;
         }
         let hr = read_hold_row(c, h.hold_id, d);
-        guard let found = hr else let e = err_of(hr) {
+        guard let found = hr else |e| {
             return err(store_err(e));
         }
         guard let hold = found else {
@@ -463,7 +463,7 @@ fn post_batch(c: pg.Conn, txs: [domain.LedgerTx], hashes: [bytes], l: Locked, d:
         [pg.arg_text(text_array(keys)), pg.arg_text(text_array(kinds)), pg.arg_text(text_array(seasons)),
          pg.arg_text(text_array(markets)), pg.arg_text(text_array(ref_types)), pg.arg_text(text_array(ref_ids)),
          pg.arg_text(text_array(hash_hex)), pg.arg_text(text_array(metas))], d);
-    guard let inserted = ir else let e = err_of(ir) {
+    guard let inserted = ir else |e| {
         return err(store_err(e));
     }
     let by_key: map[str]InsertedRow = {};
@@ -495,14 +495,14 @@ fn post_batch(c: pg.Conn, txs: [domain.LedgerTx], hashes: [bytes], l: Locked, d:
         if !has(by_key, tx.business_key) {
             // A concurrent caller committed this key after our first look.
             let er = existing(c, tx.business_key, d);
-            guard let found = er else let e = err_of(er) {
+            guard let found = er else |e| {
                 return err(store_err(e));
             }
             guard let row = found else {
                 return err(domain.failure(domain.Fault.Store, "business key vanished: " + tx.business_key));
             }
             let rr = replay(c, tx, row, hashes[i], d);
-            guard let p = rr else let e = err_of(rr) {
+            guard let p = rr else |e| {
                 return err(e);
             }
             push(out, p);
@@ -512,7 +512,7 @@ fn post_batch(c: pg.Conn, txs: [domain.LedgerTx], hashes: [bytes], l: Locked, d:
         let opened: [str] = [];
         if len(tx.holds) > 0 {
             let hr = apply_holds(c, tx, row.id, l, d);
-            guard let got = hr else let e = err_of(hr) {
+            guard let got = hr else |e| {
                 return err(e);
             }
             opened = got;
@@ -553,7 +553,7 @@ fn post_batch(c: pg.Conn, txs: [domain.LedgerTx], hashes: [bytes], l: Locked, d:
         [pg.arg_text(txs[0].season_id), pg.arg_text(int_array(tx_ids)), pg.arg_text(text_array(wallets)),
          pg.arg_text(text_array(assets)), pg.arg_text(text_array(buckets)), pg.arg_text(int_array(deltas)),
          pg.arg_text(nullable_array(frees)), pg.arg_text(nullable_array(helds)), pg.arg_text(nullable_array(holds))], d);
-    guard let _e = er else let e = err_of(er) {
+    guard let _e = er else |e| {
         return err(store_err(e));
     }
     let ids: [str] = [];
@@ -572,7 +572,7 @@ fn post_batch(c: pg.Conn, txs: [domain.LedgerTx], hashes: [bytes], l: Locked, d:
             "update wallets w set free_units = v.f, held_units = v.h " +
             "from unnest($1::uuid[], $2::bigint[], $3::bigint[]) as v(id, f, h) where w.id = v.id",
             [pg.arg_text(text_array(ids)), pg.arg_text(int_array(fs)), pg.arg_text(int_array(hs))], d);
-        guard let _u = ur else let e = err_of(ur) {
+        guard let _u = ur else |e| {
             if pg.sqlstate(e) == "23514" {
                 return err(domain.failure(domain.Fault.InsufficientFunds, "balance check refused the update"));
             }
@@ -611,12 +611,12 @@ pub fn post_many(c: pg.Conn, txs: [domain.LedgerTx], d: until) -> result[[domain
     let replies: [opt[domain.Posted]] = [];
     for i in 0..len(txs) {
         let er = existing(c, txs[i].business_key, d);
-        guard let found = er else let e = err_of(er) {
+        guard let found = er else |e| {
             return err(store_err(e));
         }
         if let row = found {
             let rr = replay(c, txs[i], row, hashes[i], d);
-            guard let p = rr else let e = err_of(rr) {
+            guard let p = rr else |e| {
                 return err(e);
             }
             push(replies, some(p));
@@ -643,7 +643,7 @@ pub fn post_many(c: pg.Conn, txs: [domain.LedgerTx], d: until) -> result[[domain
         }
     }
     let sr = season_status(c, season_id, lock_season, d);
-    guard let status = sr else let e = err_of(sr) {
+    guard let status = sr else |e| {
         return err(e);
     }
     for tx in fresh {
@@ -655,11 +655,11 @@ pub fn post_many(c: pg.Conn, txs: [domain.LedgerTx], d: until) -> result[[domain
     }
 
     let lr = lock_wallets(c, season_id, fresh, d);
-    guard let locked = lr else let e = err_of(lr) {
+    guard let locked = lr else |e| {
         return err(e);
     }
     let pr = post_batch(c, fresh, fresh_hashes, locked, d);
-    guard let posted = pr else let e = err_of(pr) {
+    guard let posted = pr else |e| {
         return err(e);
     }
     let j = 0;
@@ -679,7 +679,7 @@ pub fn post_many(c: pg.Conn, txs: [domain.LedgerTx], d: until) -> result[[domain
 // it. On err the caller must roll back.
 pub fn post(c: pg.Conn, tx: domain.LedgerTx, d: until) -> result[domain.Posted, domain.LedgerError] {
     let r = post_many(c, [tx], d);
-    guard let ps = r else let e = err_of(r) {
+    guard let ps = r else |e| {
         return err(e);
     }
     return ok(ps[0]);
@@ -687,7 +687,7 @@ pub fn post(c: pg.Conn, tx: domain.LedgerTx, d: until) -> result[domain.Posted, 
 
 pub fn post_many_encoded(c: pg.Conn, txs: [domain.LedgerTx], d: until) -> result[[domain.Posted], str] {
     let posted = post_many(c, txs, d);
-    guard let results = posted else let e = err_of(posted) {
+    guard let results = posted else |e| {
         return err(domain.encode(e));
     }
     return ok(results);
@@ -697,7 +697,7 @@ pub fn post_many_encoded(c: pg.Conn, txs: [domain.LedgerTx], d: until) -> result
 // the same top-up posts nothing new.
 pub fn post_bot_funding(c: pg.Conn, bot_id: str, season_id: str, market_id: str, topup_id: str, amount: int, d: until) -> result[bool, str] {
     let posted = post_many_encoded(c, [domain.bot_funding_tx(bot_id, season_id, market_id, topup_id, amount)], d);
-    guard let _p = posted else let e = err_of(posted) {
+    guard let _p = posted else |e| {
         return err(e);
     }
     return ok(true);
@@ -723,7 +723,7 @@ pub fn reserve_order_holds(c: pg.Conn, owner_kind: str, account_id: str, season_
                                  "order:" + order_id + ":shares", "{}"));
     }
     let posted = post_many(c, txs, d);
-    guard let results = posted else let e = err_of(posted) {
+    guard let results = posted else |e| {
         return err(domain.encode(e));
     }
     if len(results) != len(txs) || len(results[0].hold_ids) != 1 ||
@@ -737,7 +737,7 @@ pub fn reserve_order_holds(c: pg.Conn, owner_kind: str, account_id: str, season_
 
 pub fn read_hold(c: pg.Conn, hold_id: str, d: until) -> result[domain.HoldInfo, domain.LedgerError] {
     let hr = read_hold_row(c, hold_id, d);
-    guard let found = hr else let e = err_of(hr) {
+    guard let found = hr else |e| {
         return err(store_err(e));
     }
     guard let h = found else {
@@ -754,7 +754,7 @@ pub fn read_hold(c: pg.Conn, hold_id: str, d: until) -> result[domain.HoldInfo, 
 pub fn hold(c: pg.Conn, owner: domain.Owner, season_id: str, asset: str, amount: int, ref_type: str, ref_id: str,
             business_key: str, d: until) -> result[str, domain.LedgerError] {
     let r = post(c, domain.hold_tx(owner, season_id, asset, amount, ref_type, ref_id, business_key, "{}"), d);
-    guard let p = r else let e = err_of(r) {
+    guard let p = r else |e| {
         return err(e);
     }
     if len(p.hold_ids) != 1 {
@@ -766,7 +766,7 @@ pub fn hold(c: pg.Conn, owner: domain.Owner, season_id: str, asset: str, amount:
 // held -> free: cancels, unused fee holds, price improvement.
 pub fn release(c: pg.Conn, hold_id: str, amount: int, business_key: str, d: until) -> result[domain.Posted, domain.LedgerError] {
     let hr = read_hold(c, hold_id, d);
-    guard let h = hr else let e = err_of(hr) {
+    guard let h = hr else |e| {
         return err(e);
     }
     return post(c, domain.release_tx(h, amount, business_key, "{}"), d);
@@ -776,7 +776,7 @@ pub fn release(c: pg.Conn, hold_id: str, amount: int, business_key: str, d: unti
 pub fn consume(c: pg.Conn, hold_id: str, amount: int, kind: str, counter: [domain.Entry], business_key: str,
                d: until) -> result[domain.Posted, domain.LedgerError] {
     let hr = read_hold(c, hold_id, d);
-    guard let h = hr else let e = err_of(hr) {
+    guard let h = hr else |e| {
         return err(e);
     }
     return post(c, domain.consume_tx(h, amount, kind, counter, business_key, "{}"), d);

@@ -23,7 +23,7 @@ pub gc struct Cache {
 
 pub fn open(cfg: zokor.Config) -> result[Cache, str] {
     let r = zokor.redis_from_config(cfg);
-    guard let pool = r else let e = err_of(r) {
+    guard let pool = r else |e| {
         return err(e);
     }
     let none_mem: opt[MemoryCache] = none;
@@ -44,12 +44,12 @@ pub fn close(c: Cache) {
 pub fn ping(c: Cache, d: until) -> result[int, str] {
     if let p = c.pool {
         let cr = redis.acquire(p, d);
-        guard let conn = cr else let e = err_of(cr) {
+        guard let conn = cr else |e| {
             return err(e);
         }
         let r = redis.ping(conn, d);
         redis.release(p, conn);
-        guard let _ok = r else let e = err_of(r) {
+        guard let _ok = r else |e| {
             return err(e);
         }
         return ok(0);
@@ -65,7 +65,7 @@ pub fn set_ex(c: Cache, key: str, seconds: int, val: str) -> result[bool, str] {
     if let p = c.pool {
         let d = deadline(2000000000);
         let cr = redis.acquire(p, d);
-        guard let conn = cr else let e = err_of(cr) {
+        guard let conn = cr else |e| {
             return err(e);
         }
         let val_bytes = builder.new_bytes().write_str(val).finish();
@@ -88,12 +88,12 @@ pub fn get(c: Cache, key: str) -> result[opt[str], str] {
     if let p = c.pool {
         let d = deadline(2000000000);
         let cr = redis.acquire(p, d);
-        guard let conn = cr else let e = err_of(cr) {
+        guard let conn = cr else |e| {
             return err(e);
         }
         let r = redis.get(conn, key, d);
         redis.release(p, conn);
-        guard let opt_bytes = r else let e = err_of(r) {
+        guard let opt_bytes = r else |e| {
             return err(e);
         }
         guard let b = opt_bytes else {
@@ -121,12 +121,12 @@ pub fn delete_key(c: Cache, key: str) -> result[bool, str] {
     if let p = c.pool {
         let d = deadline(2000000000);
         let cr = redis.acquire(p, d);
-        guard let conn = cr else let e = err_of(cr) {
+        guard let conn = cr else |e| {
             return err(e);
         }
         let r = redis.del_keys(conn, [key], d);
         redis.release(p, conn);
-        guard let count = r else let e = err_of(r) {
+        guard let count = r else |e| {
             return err(e);
         }
         return ok(count > 0);
@@ -150,7 +150,7 @@ pub fn xadd(c: Cache, stream: str, max_len: int, fields: [str]) -> result[bool, 
     if let p = c.pool {
         let d = deadline(2000000000);
         let cr = redis.acquire(p, d);
-        guard let conn = cr else let e = err_of(cr) {
+        guard let conn = cr else |e| {
             return err(e);
         }
         let args: [bytes] = [to_bytes("XADD"), to_bytes(stream), to_bytes("MAXLEN"), to_bytes("~"),
@@ -160,7 +160,7 @@ pub fn xadd(c: Cache, stream: str, max_len: int, fields: [str]) -> result[bool, 
         }
         let r = redis.do(conn, args, d);
         redis.release(p, conn);
-        guard let _reply = r else let e = err_of(r) {
+        guard let _reply = r else |e| {
             return err(e);
         }
         return ok(true);
@@ -189,7 +189,7 @@ pub fn xadd_ordered(c: Cache, stream: str, market_id: str, max_len: int, seq: in
     if let p=c.pool {
         let d=deadline(2000000000);
         let acquired=redis.acquire(p,d);
-        guard let conn=acquired else let e=err_of(acquired) { return err(e); }
+        guard let conn=acquired else |e| { return err(e); }
         let script="local function norm(v) " +
             "v=string.gsub(v,'^0+',''); if v=='' then return '0' end; return v end " +
             "local function cmp(a,b) a=norm(a); b=norm(b); " +
@@ -208,7 +208,7 @@ pub fn xadd_ordered(c: Cache, stream: str, market_id: str, max_len: int, seq: in
         for field in fields { push(args,to_bytes(field)); }
         let response=redis.do(conn,args,d);
         redis.release(p,conn);
-        guard let _reply=response else let e=err_of(response) { return err(e); }
+        guard let _reply=response else |e| { return err(e); }
         return ok(true);
     }
     if let m=c.memory {

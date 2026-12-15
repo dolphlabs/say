@@ -45,7 +45,7 @@ pub fn get_profile[C](svc: ProfileService[C], raw_username: str, base_url: str, 
     // 2. Query store
     let find_fn = svc.store.find_user;
     let lookup_res = find_fn(svc.store.context, raw_username);
-    guard let lookup = lookup_res else let e = err_of(lookup_res) {
+    guard let lookup = lookup_res else |e| {
         return err(e);
     }
 
@@ -79,13 +79,13 @@ pub fn get_profile[C](svc: ProfileService[C], raw_username: str, base_url: str, 
     // 3. Load stats and calls
     let stats_fn = svc.store.load_current_stats;
     let stats_res = stats_fn(svc.store.context, lookup.account_id);
-    guard let stats = stats_res else let e = err_of(stats_res) {
+    guard let stats = stats_res else |e| {
         return err(e);
     }
 
     let calls_fn = svc.store.load_profile_calls;
     let calls_res = calls_fn(svc.store.context, lookup.account_id);
-    guard let calls = calls_res else let e = err_of(calls_res) {
+    guard let calls = calls_res else |e| {
         return err(e);
     }
 

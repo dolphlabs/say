@@ -43,7 +43,7 @@ gc struct NewKey {
 // which is what bot sign-in looks up.
 fn new_bot_key() -> NewKey {
     let rb = crypto.rand(24);
-    guard let b = rb else let e = err_of(rb) {
+    guard let b = rb else |e| {
         panic("crypto.rand failed: " + e);
     }
     let key = "say_bot_" + encoding.hex_encode(b);
@@ -54,7 +54,7 @@ fn run_bot(a: App, args: [str], what: str) -> int {
     if what == "bot create" {
         let k = new_bot_key();
         let r = treasury.create_bot(a.treasury, flag(args, "username"), k.hash, k.prefix);
-        guard let id = r else let e = err_of(r) {
+        guard let id = r else |e| {
             println("refused: " + e);
             return 1;
         }
@@ -66,7 +66,7 @@ fn run_bot(a: App, args: [str], what: str) -> int {
     if what == "bot key" {
         let k = new_bot_key();
         let r = treasury.issue_bot_key(a.treasury, flag(args, "bot"), k.hash, k.prefix);
-        guard let _ok = r else let e = err_of(r) {
+        guard let _ok = r else |e| {
             println("refused: " + e);
             return 1;
         }
@@ -76,7 +76,7 @@ fn run_bot(a: App, args: [str], what: str) -> int {
     }
     if what == "bot assign" {
         let r = treasury.assign_bot(a.treasury, flag(args, "bot"), flag(args, "market"));
-        guard let added = r else let e = err_of(r) {
+        guard let added = r else |e| {
             println("refused: " + e);
             return 1;
         }
@@ -105,7 +105,7 @@ pub fn run_admin(a: App, args: [str]) -> int {
     }
     if what == "role grant" {
         let r = accounts.grant_role(a.accounts, flag(args, "account"), flag(args, "role"));
-        guard let granted = r else let f = err_of(r) {
+        guard let granted = r else |f| {
             println("refused: " + f.detail);
             return 1;
         }
@@ -120,7 +120,7 @@ pub fn run_admin(a: App, args: [str]) -> int {
         let amount = to_int(flag(args, "amount")) ?? 0;
         let cap = to_int(flag(args, "cap")) ?? 0;
         let r = ledger.propose_policy(a.ledger, amount, cap, flag(args, "operator"));
-        guard let id = r else let f = err_of(r) {
+        guard let id = r else |f| {
             println("refused: " + f.detail);
             return 1;
         }
@@ -129,7 +129,7 @@ pub fn run_admin(a: App, args: [str]) -> int {
     }
     if what == "issuance-policy approve" {
         let r = ledger.approve_policy(a.ledger, flag(args, "policy"), flag(args, "operator"));
-        guard let v = r else let f = err_of(r) {
+        guard let v = r else |f| {
             println("refused: " + f.detail);
             return 1;
         }
@@ -138,7 +138,7 @@ pub fn run_admin(a: App, args: [str]) -> int {
     }
     if what == "issuance-policy show" {
         let r = ledger.policies(a.ledger);
-        guard let vs = r else let f = err_of(r) {
+        guard let vs = r else |f| {
             println("failed: " + f.detail);
             return 1;
         }

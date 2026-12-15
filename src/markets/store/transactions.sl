@@ -15,7 +15,7 @@ gc struct Mutation { store: Store, command: service.Command }
 
 fn exec(c: pg.Conn, sql: str, args: [pg.Arg], d: until) -> result[bool,str] {
     let r = pg.query(c,sql,args,d);
-    guard let _n = r else let e = err_of(r) { return err(e); }
+    guard let _n = r else |e| { return err(e); }
     return ok(true);
 }
 
@@ -23,11 +23,11 @@ fn actor(c: pg.Conn, id: str, d: until) -> result[domain.Actor,str] {
     let r: result[[Active],str] = zokor.conn_query_all(c,
         "select status='ACTIVE' and kind='USER' and deleted_at is null as active from accounts where id=$1::uuid for share",
         [pg.arg_text(id)],d);
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) == 0 || !rows[0].active { return err("FORBIDDEN_ROLE"); }
     let rr: result[[Role],str] = zokor.conn_query_all(c,
         "select role from account_roles where account_id=$1::uuid order by role",[pg.arg_text(id)],d);
-    guard let roles = rr else let e = err_of(rr) { return err(e); }
+    guard let roles = rr else |e| { return err(e); }
     let values: [str] = [];
     for r in roles { push(values,r.role); }
     return ok(domain.Actor { id: id, roles: values });
@@ -37,7 +37,7 @@ fn read_market(c: pg.Conn, id: str, lock: bool, d: until) -> result[opt[domain.M
     let q = "select * from market_registry_rows where id=$1 or slug=$1";
     if lock { q = "select * from market_registry_rows where id=$1 or slug=$1 for update"; }
     let r: result[[domain.Market],str] = zokor.conn_query_all(c,q,[pg.arg_text(id)],d);
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     let missing: opt[domain.Market] = none;
     if len(rows) == 0 { return ok(missing); }
     return ok(some(rows[0]));
@@ -56,7 +56,7 @@ fn facts(c: pg.Conn, m: domain.Market, d: until) -> result[Facts,str] {
             "coalesce((select min(n.ordinal) from seasons n where n.ordinal>s.ordinal and n.status in ('SCHEDULED','ACTIVE')),0) as next_ordinal " +
             "from seasons s where s.id=$1::uuid for share of s",
             [pg.arg_text(m.season_id)],d);
-        guard let seasons = sr else let e = err_of(sr) { return err(e); }
+        guard let seasons = sr else |e| { return err(e); }
         if len(seasons) > 0 { status=seasons[0].status; start=seasons[0].starts; end=seasons[0].ends; ordinal=seasons[0].ordinal; next_ordinal=seasons[0].next_ordinal; }
     }
     let approved = false;
@@ -65,12 +65,12 @@ fn facts(c: pg.Conn, m: domain.Market, d: until) -> result[Facts,str] {
         let rr: result[[SourceFacts],str] = zokor.conn_query_all(c,
             "select approved,jsonb_build_object('id',id,'name',name,'url_pattern',url_pattern,'kind',kind)::text as snapshot " +
             "from resolution_sources where id=$1::uuid for share",[pg.arg_text(m.resolution_source_id)],d);
-        guard let sources = rr else let e = err_of(rr) { return err(e); }
+        guard let sources = rr else |e| { return err(e); }
         if len(sources) > 0 { approved=sources[0].approved; snapshot=sources[0].snapshot; }
     }
     let cr: result[[Found],str] = zokor.conn_query_all(c,
         "select exists(select 1 from categories where id=nullif($1,'')::uuid) as present",[pg.arg_text(m.category_id)],d);
-    guard let categories = cr else let e = err_of(cr) { return err(e); }
+    guard let categories = cr else |e| { return err(e); }
     return ok(Facts { facts: domain.Facts { season_status: status,season_start: start,season_end: end,
         source_approved: approved,category_exists: categories[0].present },source: snapshot,ordinal: ordinal,next_ordinal: next_ordinal });
 }
@@ -119,7 +119,7 @@ fn record(c: pg.Conn, m: domain.Market, cmd: service.Command, previous: str, d: 
         "insert into audit_events(actor_id,action,target_type,target_id,detail,created_at) " +
         "values(nullif($1,'')::uuid,$2,'market',$3,$4::jsonb,to_timestamp($5::bigint/1000.0))",
         [pg.arg_text(cmd.actor_id),pg.arg_text(action),pg.arg_text(m.id),pg.arg_text(event.render()),pg.arg_int(cmd.now)],d);
-    guard let _a = ar else let e = err_of(ar) { return err(e); }
+    guard let _a = ar else |e| { return err(e); }
     return exec(c,"insert into outbox_events(market_id,type,payload,created_at) values($1::uuid,$2,$3::jsonb,to_timestamp($4::bigint/1000.0))",
         [pg.arg_text(m.id),pg.arg_text(action),pg.arg_text(event.render()),pg.arg_int(cmd.now)],d);
 }
@@ -139,12 +139,12 @@ fn freeze(c: pg.Conn, m: domain.Market, source: str, reason: str, actor_id: str,
 
 fn decision(c: pg.Conn, m: domain.Market, cmd: service.Command, d: until) -> result[bool,str] {
     let pr = approvals.pending(c,"market_open",m.id,m.terms_hash,d);
-    guard let found = pr else let e = err_of(pr) { return err(e); }
+    guard let found = pr else |e| { return err(e); }
     guard let request = found else { return err("STALE_APPROVAL"); }
     let outcome = "approved";
     if cmd.action == "reject" { outcome="rejected"; }
     let dr = approvals.decide(c,request,cmd.actor_id,outcome,cmd.reason,cmd.now,d);
-    guard let _d = dr else let e = err_of(dr) { return err(e); }
+    guard let _d = dr else |e| { return err(e); }
     if cmd.action == "approve" { return approvals.applied(c,request.id,m.id,cmd.now,d); }
     return ok(true);
 }
@@ -155,27 +155,27 @@ fn mutate_tx(c: pg.Conn, tx: Mutation) -> result[domain.Market,str] {
     let m=domain.draft(cmd.id,cmd.actor_id,cmd.now);
     if cmd.action != "create" {
         let first=read_market(c,cmd.id,false,d);
-        guard let found=first else let e=err_of(first) { return err(failure_text(service.failure("UNAVAILABLE",e))); }
+        guard let found=first else |e| { return err(failure_text(service.failure("UNAVAILABLE",e))); }
         guard let before=found else { return err(failure_text(service.failure("NOT_FOUND",""))); }
         if len(before.season_id)>0 {
             let season=exec(c,"select id from seasons where id=$1::uuid for share",[pg.arg_text(before.season_id)],d);
-            guard let _s=season else let e=err_of(season) { return err(failure_text(service.failure("UNAVAILABLE",e))); }
+            guard let _s=season else |e| { return err(failure_text(service.failure("UNAVAILABLE",e))); }
         }
         let loaded=read_market(c,cmd.id,true,d);
-        guard let got=loaded else let e=err_of(loaded) { return err(failure_text(service.failure("UNAVAILABLE",e))); }
+        guard let got=loaded else |e| { return err(failure_text(service.failure("UNAVAILABLE",e))); }
         guard let row=got else { return err(failure_text(service.failure("NOT_FOUND",""))); }
         m=row;
     }
     let previous=m.status;
     if cmd.action != "advance" {
         let ar=actor(c,cmd.actor_id,d);
-        guard let caller=ar else let e=err_of(ar) { return err(failure_text(service.failure("FORBIDDEN_ROLE",e))); }
+        guard let caller=ar else |e| { return err(failure_text(service.failure("FORBIDDEN_ROLE",e))); }
         let denied=domain.authorize(caller,cmd.action,m);
         if len(denied)>0 { return err(failure_text(service.failure(denied,""))); }
         if cmd.action != "create" {
             if m.version != cmd.version { return err(failure_text(service.failure("STALE_VERSION",""))); }
             let tr=domain.transition(caller,cmd.action,m,cmd.now);
-            guard let target=tr else let e=err_of(tr) { return err(failure_text(service.failure(e,""))); }
+            guard let target=tr else |e| { return err(failure_text(service.failure(e,""))); }
             m.status=target;
         }
     } else {
@@ -189,7 +189,7 @@ fn mutate_tx(c: pg.Conn, tx: Mutation) -> result[domain.Market,str] {
         m.open_at=cmd.now;
     }
     let fr=facts(c,m,d);
-    guard let f=fr else let e=err_of(fr) { return err(failure_text(service.failure("UNAVAILABLE",e))); }
+    guard let f=fr else |e| { return err(failure_text(service.failure("UNAVAILABLE",e))); }
     if cmd.action=="submit" && m.open_at<f.facts.season_start { m.open_at=f.facts.season_start; }
     if cmd.action=="create" || cmd.action=="edit" || cmd.action=="submit" || cmd.action=="approve" || cmd.action=="clarify" {
         let check=domain.copy(m);
@@ -204,12 +204,12 @@ fn mutate_tx(c: pg.Conn, tx: Mutation) -> result[domain.Market,str] {
     }
     if cmd.action=="approve" || cmd.action=="reject" {
         let dr=decision(c,m,cmd,d);
-        guard let _d=dr else let e=err_of(dr) { return err(failure_text(service.failure(e,""))); }
+        guard let _d=dr else |e| { return err(failure_text(service.failure(e,""))); }
         if cmd.action=="approve" { m.approved_by=cmd.actor_id; }
     }
     if cmd.action=="request-changes" {
         let sr=approvals.stale(c,"market_open",m.id,cmd.reason,cmd.now,d);
-        guard let _s=sr else let e=err_of(sr) { return err(failure_text(service.failure("UNAVAILABLE",e))); }
+        guard let _s=sr else |e| { return err(failure_text(service.failure("UNAVAILABLE",e))); }
     }
     if cmd.action=="suspend" { m.suspended_at=cmd.now; m.suspend_reason=cmd.reason; m.status_note=cmd.reason; }
     if cmd.action=="resume" { m.status_note=""; }
@@ -218,7 +218,7 @@ fn mutate_tx(c: pg.Conn, tx: Mutation) -> result[domain.Market,str] {
             m.status="FUNDING";
             if m.liquidity_request>0 {
                 let rq=approvals.request(c,"liquidity","market",m.id,m.terms_hash,m.created_by,m.terms_version,1,"Initial liquidity",cmd.now,d);
-                guard let _q=rq else let e=err_of(rq) { return err(failure_text(service.failure("UNAVAILABLE",e))); }
+                guard let _q=rq else |e| { return err(failure_text(service.failure("UNAVAILABLE",e))); }
             }
         } else if m.status=="FUNDING" {
             if m.open_at>cmd.now || m.close_at<=cmd.now || f.facts.season_status!="ACTIVE" || !f.facts.source_approved {
@@ -229,18 +229,18 @@ fn mutate_tx(c: pg.Conn, tx: Mutation) -> result[domain.Market,str] {
                 "where a.kind='market_open' and a.subject_id=$1::uuid and a.payload_hash=$2 and a.status='approved' " +
                 "and a.decided_by=nullif($3,'')::uuid) as present",
                 [pg.arg_text(m.id),pg.arg_text(m.terms_hash),pg.arg_text(m.approved_by)],d);
-            guard let approved=authorized else let e=err_of(authorized) { return err(failure_text(service.failure("UNAVAILABLE",e))); }
+            guard let approved=authorized else |e| { return err(failure_text(service.failure("UNAVAILABLE",e))); }
             if !approved[0].present || domain.terms_hash(m,f.source)!=m.terms_hash { return err(failure_text(service.failure("STALE_APPROVAL",""))); }
             if m.liquidity_request>0 {
                 let funded: result[[Found],str]=zokor.conn_query_all(c,
                     "select exists(select 1 from approvals a join approval_applications p on p.approval_id=a.id " +
                     "where a.kind='liquidity' and a.subject_id=$1::uuid and a.payload_hash=$2 and a.status='approved') as present",
                     [pg.arg_text(m.id),pg.arg_text(m.terms_hash)],d);
-                guard let ready=funded else let e=err_of(funded) { return err(failure_text(service.failure("UNAVAILABLE",e))); }
+                guard let ready=funded else |e| { return err(failure_text(service.failure("UNAVAILABLE",e))); }
                 if !ready[0].present { return err(failure_text(service.failure("INVALID_TRANSITION",""))); }
             }
             let wallets=ledger_store.open_market_wallets(c,m.season_id,m.id,d);
-            guard let _opened=wallets else let e=err_of(wallets) { return err(failure_text(service.failure("UNAVAILABLE",e))); }
+            guard let _opened=wallets else |e| { return err(failure_text(service.failure("UNAVAILABLE",e))); }
             m.status="OPEN"; m.opened_at=cmd.now;
         } else if (m.status=="OPEN" || m.status=="SUSPENDED") &&
             (m.close_at<=cmd.now || f.facts.season_status!="ACTIVE" || f.facts.season_end<=cmd.now) {
@@ -252,28 +252,28 @@ fn mutate_tx(c: pg.Conn, tx: Mutation) -> result[domain.Market,str] {
     if cmd.action!="create" { m.version+=1; }
     m.updated_at=cmd.now;
     let saved=save(c,m,cmd.action=="create",cmd.version,d);
-    guard let changed=saved else let e=err_of(saved) { return err(failure_text(service.failure("UNAVAILABLE",e))); }
+    guard let changed=saved else |e| { return err(failure_text(service.failure("UNAVAILABLE",e))); }
     if !changed { return err(failure_text(service.failure("STALE_VERSION",""))); }
     if cmd.action=="submit" || cmd.action=="clarify" {
         let frozen=freeze(c,m,f.source,cmd.reason,cmd.actor_id,cmd.now,d);
-        guard let _f=frozen else let e=err_of(frozen) { return err(failure_text(service.failure("UNAVAILABLE",e))); }
+        guard let _f=frozen else |e| { return err(failure_text(service.failure("UNAVAILABLE",e))); }
         if cmd.action=="submit" {
             let rq=approvals.request(c,"market_open","market",m.id,m.terms_hash,cmd.actor_id,m.terms_version,1,cmd.reason,cmd.now,d);
-            guard let _q=rq else let e=err_of(rq) { return err(failure_text(service.failure("UNAVAILABLE",e))); }
+            guard let _q=rq else |e| { return err(failure_text(service.failure("UNAVAILABLE",e))); }
         }
     }
     let recorded=record(c,m,cmd,previous,d);
-    guard let _r=recorded else let e=err_of(recorded) { return err(failure_text(service.failure("UNAVAILABLE",e))); }
+    guard let _r=recorded else |e| { return err(failure_text(service.failure("UNAVAILABLE",e))); }
     return ok(m);
 }
 
 fn mutate(s: Store, command: service.Command) -> result[domain.Market,service.Failed] {
     if command.action=="advance" && len(command.actor_id)==0 {
         let fast=fast_advance(s,command);
-        guard let found=fast else let e=err_of(fast) { return err(service.failure("UNAVAILABLE",e)); }
+        guard let found=fast else |e| { return err(service.failure("UNAVAILABLE",e)); }
         if let m=found { return ok(m); }
     }
     let r=zokor.transaction(s.pool,Mutation { store:s,command:command },mutate_tx,deadline(s));
-    guard let m=r else let e=err_of(r) { return err(parse_failure(e)); }
+    guard let m=r else |e| { return err(parse_failure(e)); }
     return ok(m);
 }

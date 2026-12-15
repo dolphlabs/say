@@ -55,10 +55,10 @@ pub fn check_username[C](a: Auth[C], raw: str, ip: str) -> result[UsernameCheck,
     let held_h = spawn held_by(a, name);
     let taken_j = join_wait(taken_h);
     let held_j = join_wait(held_h);
-    guard let taken_r = taken_j else let e = err_of(taken_j) {
+    guard let taken_r = taken_j else |e| {
         return err(fail(Why.Unavailable, e));
     }
-    guard let taken = taken_r else let f = err_of(taken_r) {
+    guard let taken = taken_r else |f| {
         return err(from_store(f));
     }
     let held = false;
@@ -106,14 +106,14 @@ pub fn hold_username[C](a: Auth[C], raw: str, ip: str) -> result[Hold, Failed] {
         return err(bad);
     }
     let tr = taken_among(a, [name]);
-    guard let taken = tr else let f = err_of(tr) {
+    guard let taken = tr else |f| {
         return err(from_store(f));
     }
     if len(taken) > 0 {
         return err(fail_field(Why.UsernameTaken, "username", "is taken"));
     }
     let ir = new_hex_id(16);
-    guard let hold_id = ir else let e = err_of(ir) {
+    guard let hold_id = ir else |e| {
         return err(fail(Why.Unavailable, e));
     }
     let put = a.store.eph_put_nx;
@@ -131,7 +131,7 @@ pub fn hold_username[C](a: Auth[C], raw: str, ip: str) -> result[Hold, Failed] {
 // none when the hold is good (or Redis cannot say), else the failure.
 fn hold_problem[C](a: Auth[C], name: str, hold_id: str) -> opt[Failed] {
     let r = held_by(a, name);
-    guard let held = r else let e = err_of(r) {
+    guard let held = r else |e| {
         report(a, "username hold not checked, redis unavailable: " + e);
         return none;
     }

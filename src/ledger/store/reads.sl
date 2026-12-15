@@ -30,7 +30,7 @@ fn st_balance(p: Postgres, account_id: str, ordinal: int) -> result[opt[service.
             "left join issuance_grants g on g.season_id = s.id and g.account_id = $1::uuid " +
             "where s.ordinal = $2", [pg.arg_text(account_id), pg.arg_int(ordinal)], deadline(p));
     }
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(e);
     }
     let none_b: opt[service.Balance] = none;
@@ -93,7 +93,7 @@ fn st_ledger_page(p: Postgres, account_id: str, ordinal: int, cursor: str, limit
         sr = zokor.query_one(p.pool, "select id::text as id, ordinal from seasons where ordinal = $1",
                              [pg.arg_int(ordinal)], deadline(p));
     }
-    guard let sfound = sr else let e = err_of(sr) {
+    guard let sfound = sr else |e| {
         return err(e);
     }
     guard let season = sfound else {
@@ -103,7 +103,7 @@ fn st_ledger_page(p: Postgres, account_id: str, ordinal: int, cursor: str, limit
     let before_id = 9223372036854775807;
     if len(cursor) > 0 {
         let cr = decode_cursor(cursor);
-        guard let parts = cr else let e = err_of(cr) {
+        guard let parts = cr else |e| {
             return err(e);
         }
         at = parts[0];
@@ -112,7 +112,7 @@ fn st_ledger_page(p: Postgres, account_id: str, ordinal: int, cursor: str, limit
     let wr: result[[IdRow], str] = zokor.query_all(p.pool,
         "select id::text as id from wallets where account_id = $1::uuid and season_id = $2::uuid",
         [pg.arg_text(account_id), pg.arg_text(season.id)], deadline(p));
-    guard let wallets = wr else let e = err_of(wr) {
+    guard let wallets = wr else |e| {
         return err(e);
     }
     let empty: [service.LedgerItem] = [];
@@ -129,7 +129,7 @@ fn st_ledger_page(p: Postgres, account_id: str, ordinal: int, cursor: str, limit
         "where e.wallet_id = any($1::uuid[]) and (e.created_at, e.transaction_id) < ($2::timestamptz, $3) " +
         "group by e.transaction_id order by min(e.created_at) desc, e.transaction_id desc limit $4",
         [pg.arg_text(text_array(wallet_ids)), pg.arg_text(at), pg.arg_int(before_id), pg.arg_int(page_size)], deadline(p));
-    guard let txs = tr else let e = err_of(tr) {
+    guard let txs = tr else |e| {
         return err(e);
     }
     let next = "";
@@ -151,7 +151,7 @@ fn st_ledger_page(p: Postgres, account_id: str, ordinal: int, cursor: str, limit
         "from ledger_transactions t join ledger_entries e on e.transaction_id = t.id " +
         "where t.id = any($1::bigint[]) and e.wallet_id = any($2::uuid[]) order by t.created_at desc, t.id desc, e.id",
         [pg.arg_text(int_array(ids)), pg.arg_text(text_array(wallet_ids))], deadline(p));
-    guard let rows = ir else let e = err_of(ir) {
+    guard let rows = ir else |e| {
         return err(e);
     }
     let items: [service.LedgerItem] = [];

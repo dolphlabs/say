@@ -63,7 +63,7 @@ fn get_leaderboard_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let caller_id = c.local("account_id");
 
     let res = standings_svc.get_leaderboard(c.state.standings, sort, limit, cursor, caller_id);
-    guard let page = res else let e = err_of(res) {
+    guard let page = res else |e| {
         c.state.settings.server.logger.warn("standings", "get_leaderboard: " + e);
         return zokor.respond(c.errors, "standings.unavailable", c.request_id);
     }
@@ -104,7 +104,7 @@ fn get_leaderboard_handler(c: zokor.Ctx[app.App]) -> http.Response {
 
 fn get_strip_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let res = standings_svc.get_strip(c.state.standings);
-    guard let strip = res else let e = err_of(res) {
+    guard let strip = res else |e| {
         c.state.settings.server.logger.warn("standings", "get_strip: " + e);
         return zokor.respond(c.errors, "standings.unavailable", c.request_id);
     }

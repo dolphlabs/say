@@ -38,7 +38,7 @@ fn test_view_publication_never_regresses_epoch_sequence_or_freshness() {
 fn test_ready_views_accepts_current_ordered_views() {
     let fake=ViewFake { views:[sample_view()],calls:0 };
     let loaded=ready_views(view_fake_store(fake),"",100);
-    guard let views=loaded else let e=err_of(loaded) { panic(e); }
+    guard let views=loaded else |e| { panic(e); }
     assert(len(views)==1 && views[0].owner_epoch==2);
     assert(fake.calls==1);
 }
