@@ -1,3 +1,4 @@
+import "secrets";
 import "strings";
 import "timez";
 import "zokor";
@@ -64,6 +65,18 @@ pub gc struct ExchangeSettings {
     slippage_ticks: int
 }
 
+pub gc struct PushSettings {
+    apns_key_id: str,
+    apns_team_id: str,
+    apns_bundle_id: str,
+    apns_private_key_pem: str,
+    apns_sandbox: bool,
+    fcm_sa_json: str,
+    vapid_subject: str,
+    vapid_public_key: str,
+    vapid_private_key: str,
+}
+
 pub gc struct Settings {
     service_name: str,
     profile: str,
@@ -82,7 +95,8 @@ pub gc struct Settings {
     media: MediaSettings,
     ledger: LedgerSettings,
     markets: MarketSettings,
-    exchange: ExchangeSettings
+    exchange: ExchangeSettings,
+    push: PushSettings
 }
 
 fn default_reserved() -> str {
@@ -114,9 +128,19 @@ pub fn settings_from(cfg: zokor.Config) -> Settings {
     }
     let dev = profile == "dev" || profile == "test";
 
+    let sm_settings = secret_provider_from(cfg);
+    let sm_client: opt[secrets.Client] = none;
+    let sm_res = open_secrets_client(sm_settings);
+    if let sc_opt = sm_res {
+        sm_client = sc_opt;
+    } else let e = err_of(sm_res) {
+        note(cfg, "SECRETS_PROVIDER", e);
+    }
+
     // Console is only a fallback for local work without a SendByte key; a
     // configured key means real delivery, so dev sends real mail too.
-    let sendbyte_key = zokor.str_or(cfg, "SENDBYTE_API_KEY", zokor.str_or(cfg, "SEND_BYTE_KEY", ""));
+    let sendbyte_key = resolve_secret(sm_client, "SENDBYTE_API_KEY",
+        zokor.str_or(cfg, "SENDBYTE_API_KEY", zokor.str_or(cfg, "SEND_BYTE_KEY", "")));
     let fallback_provider = "sendbyte";
     if profile == "test" || (dev && len(sendbyte_key) < 8) {
         fallback_provider = "console";
@@ -132,13 +156,15 @@ pub fn settings_from(cfg: zokor.Config) -> Settings {
     let google_id = zokor.str_or(cfg, "GOOGLE_CLIENT_ID", "");
     let cloud_name = zokor.str_or(cfg, "CLOUDINARY_CLOUD_NAME", "");
     let cloud_key = zokor.str_or(cfg, "CLOUDINARY_API_KEY", "");
-    let cloud_secret = zokor.str_or(cfg, "CLOUDINARY_API_SECRET", "");
+    let cloud_secret = resolve_secret(sm_client, "CLOUDINARY_API_SECRET",
+        zokor.str_or(cfg, "CLOUDINARY_API_SECRET", ""));
     let cloud_any = len(cloud_name) > 0 || len(cloud_key) > 0 || len(cloud_secret) > 0;
     let cloud_all = len(cloud_name) > 0 && len(cloud_key) > 0 && len(cloud_secret) > 0;
     if cloud_any && !cloud_all {
         note(cfg, "CLOUDINARY_API_SECRET", "CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET must be set together");
     }
-    let google_secret = zokor.str_or(cfg, "GOOGLE_CLIENT_SECRET", "");
+    let google_secret = resolve_secret(sm_client, "GOOGLE_CLIENT_SECRET",
+        zokor.str_or(cfg, "GOOGLE_CLIENT_SECRET", ""));
     let google_redirect = zokor.optional_url(cfg, "GOOGLE_REDIRECT_URI", "");
     if len(google_id) > 0 && (len(google_secret) == 0 || len(google_redirect) == 0) {
         note(cfg, "GOOGLE_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI are required with GOOGLE_CLIENT_ID");
@@ -157,7 +183,8 @@ pub fn settings_from(cfg: zokor.Config) -> Settings {
     if workers < 1 || workers > 32 {
         note(cfg, "GRANT_WORKERS", "must be 1-32");
     }
-    let metrics_token = zokor.str_or(cfg, "METRICS_TOKEN", "");
+    let metrics_token = resolve_secret(sm_client, "METRICS_TOKEN",
+        zokor.str_or(cfg, "METRICS_TOKEN", ""));
     if len(metrics_token) > 0 && len(metrics_token) < 16 {
         note(cfg, "METRICS_TOKEN", "must be at least 16 characters, or unset to turn /metrics off");
     }
@@ -201,6 +228,29 @@ pub fn settings_from(cfg: zokor.Config) -> Settings {
     if runtime.view_freshness_ms<100 || runtime.view_freshness_ms>10000 { note(cfg,"EXCHANGE_VIEW_FRESHNESS_MS","must be 100–10000"); }
     if runtime.slippage_ticks<0 || runtime.slippage_ticks>1000 { note(cfg,"EXCHANGE_SLIPPAGE_TICKS","must be 0–1000"); }
 
+    let otp_secret = resolve_secret(sm_client, "OTP_SECRET", zokor.str_or(cfg, "OTP_SECRET", ""));
+    if len(otp_secret) < 32 {
+        let _req = zokor.require_min_len(cfg, "OTP_SECRET", 32);
+    }
+
+    let push_cfg = PushSettings {
+        apns_key_id: zokor.str_or(cfg, "APNS_KEY_ID", ""),
+        apns_team_id: zokor.str_or(cfg, "APNS_TEAM_ID", ""),
+        apns_bundle_id: zokor.str_or(cfg, "APNS_BUNDLE_ID", ""),
+        apns_private_key_pem: resolve_secret(sm_client, "APNS_PRIVATE_KEY_PEM",
+            zokor.str_or(cfg, "APNS_PRIVATE_KEY_PEM", "")),
+        apns_sandbox: zokor.bool_or(cfg, "APNS_SANDBOX", dev),
+        fcm_sa_json: resolve_secret(sm_client, "FCM_SERVICE_ACCOUNT_JSON",
+            zokor.str_or(cfg, "FCM_SERVICE_ACCOUNT_JSON", "")),
+        vapid_subject: zokor.str_or(cfg, "VAPID_SUBJECT", ""),
+        vapid_public_key: zokor.str_or(cfg, "VAPID_PUBLIC_KEY", ""),
+        vapid_private_key: resolve_secret(sm_client, "VAPID_PRIVATE_KEY",
+            zokor.str_or(cfg, "VAPID_PRIVATE_KEY", "")),
+    };
+    if let smc = sm_client {
+        secrets.close(smc);
+    }
+
     return Settings {
         service_name: zokor.str_or(cfg, "SERVICE_NAME", "say"),
         profile: profile,
@@ -215,7 +265,7 @@ pub fn settings_from(cfg: zokor.Config) -> Settings {
         dispute_window_seconds: zokor.int_or(cfg, "DISPUTE_WINDOW_SECONDS", 1800),
         timezone: zokor.str_or(cfg, "TIMEZONE", "Africa/Lagos"),
         auth: AuthSettings {
-            otp_secret: zokor.require_min_len(cfg, "OTP_SECRET", 32),
+            otp_secret: otp_secret,
             reserved_usernames: list_of(zokor.str_or(cfg, "RESERVED_USERNAMES", default_reserved())),
             hash_workers: zokor.int_or(cfg, "HASH_WORKERS", 2),
             hash_queue: zokor.int_or(cfg, "HASH_QUEUE", 64),
@@ -250,6 +300,7 @@ pub fn settings_from(cfg: zokor.Config) -> Settings {
             metrics_token: metrics_token
         },
         markets: MarketSettings { snapshot_every_ns:snapshot_every,close_poll_ns:close_poll,close_workers:market_workers,history_generations:generations },
-        exchange:runtime
+        exchange:runtime,
+        push: push_cfg
     };
 }

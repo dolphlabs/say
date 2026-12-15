@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: dolphlabs/slang
+          ref: v0.3.3
+          path: .toolchain/slang
+
+      - name: Install build dependencies and build slangc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libssl-dev libsqlite3-dev \
+            zlib1g-dev libzstd-dev libbrotli-dev liblz4-dev
+          make -C .toolchain/slang slangc CC="cc -Wno-error=incompatible-pointer-types"
+          echo "$GITHUB_WORKSPACE/.toolchain/slang" >> "$GITHUB_PATH"
+
+      - name: Fetch packages
+        run: slangc get
+
+      - name: Build binaries
+        run: |
+          make build
+          make bot-tools
+
+      - name: Run Slang test suite
+        run: |
+          find src -name '*_test.sl' | xargs -n1 dirname | sort -u | \
+            xargs -P 4 -I {} sh -c 'echo "=== {} ==="; slangc test "{}" || exit 255'
