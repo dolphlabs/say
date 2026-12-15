@@ -4,3 +4,7 @@ version 0.1.0
 pkg zokor git https://github.com/dolphlabs/zokor.git tag v0.3.3 dir zokor
 pkg jwt git https://github.com/dolphlabs/jwt.git tag v0.2.0 dir src/jwt
 pkg argon git https://github.com/dolphlabs/argon.git tag v0.1.0 dir src/argon
+pkg secrets git https://github.com/dolphlabs/secrets.git tag v0.1.0 dir src/secrets
+pkg image git https://github.com/dolphlabs/image.git tag v0.1.0 dir src/image
+pkg push git https://github.com/dolphlabs/push.git tag v0.1.0 dir src/push
+pkg queue git https://github.com/dolphlabs/queue.git tag v0.1.1 dir src/queue

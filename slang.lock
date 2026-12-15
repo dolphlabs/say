@@ -1,3 +1,7 @@
 argon sha256:bf359ea902cfe1ff0154047aac6e8e9f74fa36a385c2a9905a4139aa0aa2e958 git https://github.com/dolphlabs/argon.git tag v0.1.0 dir src/argon
+image sha256:75ded30a0253b686f02e8006bd8e7590ba1ad8e81dd04756283fc3fd43d94268 git https://github.com/dolphlabs/image.git tag v0.1.0 dir src/image
 jwt sha256:199afb4862e00f96d3a6c7262b1e95c2a6d2e1e43d15fb05652571f470d20ea8 git https://github.com/dolphlabs/jwt.git tag v0.2.0 dir src/jwt
+push sha256:fdfdc8058e70171f5aaa4ec456c8a351acd9ba06357634d453468c860c916b7e git https://github.com/dolphlabs/push.git tag v0.1.0 dir src/push
+queue sha256:6cc009827da7f7eeb0200c6d366de56747dab090ad1cce41adb068e44f810ad0 git https://github.com/dolphlabs/queue.git tag v0.1.1 dir src/queue
+secrets sha256:55e10c1737f0a6c9b16a7cd29dec06f62568cc26c51b9a8a45ed9bb0938e5280 git https://github.com/dolphlabs/secrets.git tag v0.1.0 dir src/secrets
 zokor sha256:a5a4d1841af081cce50ff05099bd7fd239e35051ce3463497880e31239486f30 git https://github.com/dolphlabs/zokor.git tag v0.3.3 dir zokor
