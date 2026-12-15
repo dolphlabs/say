@@ -1,11 +1,40 @@
 SLANGC ?= slangc
 ZOKOR ?= zokor
+DEV_COMPOSE ?= docker compose
 COMPOSE ?= docker compose -f docker-compose.test.yml
 TEST_DATABASE_URL ?= postgres://say:say-test-only@127.0.0.1:55432/say_test?sslmode=disable
 TEST_APP_DATABASE_URL ?= postgresql://say_api:say-api-test-only@127.0.0.1:55432/say_test?sslmode=disable
 TEST_REDIS_URL ?= redis://127.0.0.1:56379
 
-.PHONY: test test-stream test-integration test-stack build run check load migrate seed
+.PHONY: env up down reset-db setup dev start test test-stream test-integration test-stack build run check load migrate seed
+
+# Local development stack (Postgres 16 with say/say_api roles + Redis 7).
+env:
+	@if [ ! -f .env ]; then cp .env.example .env && echo "created .env from .env.example"; else echo ".env already exists"; fi
+
+up:
+	$(DEV_COMPOSE) up -d --wait
+
+down:
+	$(DEV_COMPOSE) down
+
+reset-db:
+	$(DEV_COMPOSE) down -v
+	$(MAKE) up
+	$(MAKE) migrate
+
+# One-command local bootstrap: create .env, fetch Slang deps, start DB+Redis, run migrations.
+setup: env
+	$(SLANGC) get
+	$(MAKE) up
+	$(MAKE) migrate
+
+# Fast local dev loops (SLANG_DEV=1 with live build progress).
+dev:
+	$(ZOKOR) watch
+
+start:
+	$(ZOKOR) start
 
 # Every package with tests, found rather than listed, so a new one is
 # never left out. Without TEST_DATABASE_URL/TEST_REDIS_URL the Postgres
@@ -29,9 +58,19 @@ test-integration: test-stack
 
 # Migrations run as the schema owner (MIGRATE_DATABASE_URL); the service
 # connects as a member of say_app (DATABASE_URL), which cannot rewrite the
-# journal.
+# journal. Reads MIGRATE_DATABASE_URL from .env safely (without sourcing)
+# when not already set in the environment.
 migrate:
-	DATABASE_URL="$$MIGRATE_DATABASE_URL" $(ZOKOR) migrate migrations
+	@set -eu; \
+	url="$${MIGRATE_DATABASE_URL:-}"; \
+	if [ -z "$$url" ] && [ -f .env ]; then \
+		url="$$(sed -n 's/^MIGRATE_DATABASE_URL=//p' .env | tail -1 | tr -d '"' | tr -d "'")"; \
+	fi; \
+	if [ -z "$$url" ]; then \
+		echo "error: MIGRATE_DATABASE_URL is not set (run 'make env' or export MIGRATE_DATABASE_URL)" >&2; \
+		exit 1; \
+	fi; \
+	DATABASE_URL="$$url" $(ZOKOR) migrate migrations
 
 build:
 	mkdir -p bin

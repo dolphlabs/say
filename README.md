@@ -131,49 +131,34 @@ Pinned packages in `slang.project`:
 
 ## 4. Local Postgres 16, Redis 7, `.env` & Migrations
 
-### Start Postgres 16 + Redis 7
-
-**Option A — Docker Compose (recommended for local dev & tests):**
+### One-Command Setup (Recommended)
 
 ```sh
-docker compose -f docker-compose.test.yml up -d --wait
+make setup   # creates .env, fetches deps, starts Postgres 16 + Redis 7, runs all migrations
+make dev     # live-reload dev server (`zokor watch`) — or `make start` (`zokor start`)
 ```
 
-This starts ephemeral containers (tmpfs Postgres, in-memory Redis):
+What `make setup` runs under the hood:
+- `make env` — copies [`.env.example`](.env.example) to `.env` if not present (pre-configured for `docker-compose.yml`).
+- `slangc get` — fetches pinned Slang packages.
+- `make up` — starts persistent dev Postgres 16 (`127.0.0.1:5432`, `say_dev`, schema owner `say` / runtime role `say_api` in `say_app` via [`docker/dev-initdb/01-roles.sql`](docker/dev-initdb/01-roles.sql)) and Redis 7 (`127.0.0.1:6379`) from [`docker-compose.yml`](docker-compose.yml).
+- `make migrate` — automatically loads `MIGRATE_DATABASE_URL` from `.env` and applies all SQL migrations in `migrations/`.
 
-- **Postgres 16:** `127.0.0.1:55432` (`say_test` database; schema owner `say` / `say-test-only`, runtime role `say_api` / `say-api-test-only` in `say_app`, initialized by [`docker/test-initdb/01-roles.sql`](docker/test-initdb/01-roles.sql))
-- **Redis 7:** `127.0.0.1:56379`
+Other handy targets:
+- `make down` — stop the dev containers (preserves data).
+- `make reset-db` — wipe dev volumes, recreate roles, and re-run all migrations cleanly.
+- `make seed` — seed sample markets through the admin API (see `tools/seed/README.md`).
 
-**Option B — Local Postgres 16 & Redis 7 services:**
-
-Start local `postgresql@16` and `redis` services, create a `say_dev` database, and create the `say_app` role plus a runtime login member (see [`docker/test-initdb/01-roles.sql`](docker/test-initdb/01-roles.sql) for the role pattern).
-
-### Configure `.env`
-
-```sh
-cp .env.example .env
-```
+> For throwaway integration tests, `make test-integration` uses the separate ephemeral stack in [`docker-compose.test.yml`](docker-compose.test.yml) (ports `55432` / `56379`).
 
 Key variables in `.env` (process environment variables always override `.env`; `ZOKOR_PROFILE` layers `.env.<profile>` on top, defaulting to `dev`):
 
-- `DATABASE_URL` — runtime Postgres URL (connects as a member of `say_app`, which cannot rewrite the ledger journal)
-- `MIGRATE_DATABASE_URL` — schema-owner Postgres URL used by `make migrate`
+- `DATABASE_URL` — runtime Postgres URL (connects as `say_api`, member of `say_app`, which cannot rewrite the ledger journal)
+- `MIGRATE_DATABASE_URL` — schema-owner Postgres URL (`say`) used by `make migrate`
 - `REDIS_URL` — Redis connection URL
 - `OTP_SECRET` — HMAC key for one-time codes and outbox seal (32+ random bytes)
 - `PORT` — HTTP listen port (default `8080`)
 - `APP_URL` — frontend base URL for OAuth redirects (default `http://localhost:3000`)
-
-### Run Migrations
-
-`make migrate` runs `DATABASE_URL="$MIGRATE_DATABASE_URL" zokor migrate migrations`:
-
-```sh
-# Against the Docker Compose stack:
-MIGRATE_DATABASE_URL="postgres://say:say-test-only@127.0.0.1:55432/say_test?sslmode=disable" make migrate
-
-# Or using MIGRATE_DATABASE_URL from .env:
-set -a && source .env && set +a && make migrate
-```
 
 ---
 
