@@ -17,10 +17,10 @@ pub fn get_queue[C](svc: ResolutionService[C], state_filter: str) -> result[[Que
 
 pub fn get_resolution_detail[C](svc: ResolutionService[C], market_id: str) -> result[ResolutionDetail, str] {
     let mr = (svc.store.get_market_info)(svc.store.context, market_id);
-    guard let mkt = mr else let e = err_of(mr) { return err(e); }
+    guard let mkt = mr else |e| { return err(e); }
 
     let rr = (svc.store.get_resolution_record)(svc.store.context, market_id);
-    guard let res = rr else let e = err_of(rr) { return err(e); }
+    guard let res = rr else |e| { return err(e); }
 
     let ev_r = (svc.store.query_evidence)(svc.store.context, market_id);
     let evidence: [domain.ResolutionEvidence] = [];
@@ -105,7 +105,7 @@ pub fn get_resolution_detail[C](svc: ResolutionService[C], market_id: str) -> re
 
 pub fn get_public_resolution[C](svc: ResolutionService[C], market_id: str) -> result[PublicResolution, str] {
     let rr = (svc.store.get_resolution_record)(svc.store.context, market_id);
-    guard let res = rr else let e = err_of(rr) { return err(e); }
+    guard let res = rr else |e| { return err(e); }
 
     let prop_r = (svc.store.query_proposals)(svc.store.context, market_id);
     let proposed_outcome = "";
@@ -168,7 +168,7 @@ pub fn add_evidence[C](
     let _ei = (svc.store.ensure_resolution_initialized)(svc.store.context, market_id);
 
     let mr = (svc.store.get_market_info)(svc.store.context, market_id);
-    guard let mkt = mr else let e = err_of(mr) { return err(e); }
+    guard let mkt = mr else |e| { return err(e); }
 
     let payload_to_hash = url + ":" + note;
     let sha = encoding.hex_encode(crypto.sha256(to_bytes(payload_to_hash)));
@@ -216,7 +216,7 @@ pub fn refresh_evidence[C](
     let _ei = (svc.store.ensure_resolution_initialized)(svc.store.context, market_id);
 
     let mr = (svc.store.get_market_info)(svc.store.context, market_id);
-    guard let mkt = mr else let e = err_of(mr) { return err(e); }
+    guard let mkt = mr else |e| { return err(e); }
 
     let y_if = "";
     if let y = mkt.yes_if { y_if = y; }
@@ -271,7 +271,7 @@ pub fn propose[C](
 
     let _ei = (svc.store.ensure_resolution_initialized)(svc.store.context, market_id);
     let pr = (svc.store.insert_proposal)(svc.store.context, market_id, actor.id, outcome, reason, evidence_ids, version);
-    guard let _prop = pr else let e = err_of(pr) { return err(e); }
+    guard let _prop = pr else |e| { return err(e); }
     return ok(true);
 }
 
@@ -317,7 +317,7 @@ pub fn dispute[C](
     }
 
     let rr = (svc.store.get_resolution_record)(svc.store.context, market_id);
-    guard let res = rr else let e = err_of(rr) { return err(e); }
+    guard let res = rr else |e| { return err(e); }
 
     if res.state != domain.state_proposed() {
         return err("INVALID_STATE: market not in PROPOSED state");
@@ -327,7 +327,7 @@ pub fn dispute[C](
     }
 
     let hr = (svc.store.check_dispute_eligibility)(svc.store.context, market_id, actor_id);
-    guard let holdings_proof = hr else let e = err_of(hr) { return err(e); }
+    guard let holdings_proof = hr else |e| { return err(e); }
 
     return (svc.store.insert_dispute)(svc.store.context, market_id, actor_id, res.current_proposal_id, holdings_proof, reason, link_url);
 }
@@ -346,10 +346,10 @@ pub fn finalize[C](
     }
 
     let rr = (svc.store.get_resolution_record)(svc.store.context, market_id);
-    guard let res = rr else let e = err_of(rr) { return err(e); }
+    guard let res = rr else |e| { return err(e); }
 
     let mr = (svc.store.get_market_info)(svc.store.context, market_id);
-    guard let mkt = mr else let e = err_of(mr) { return err(e); }
+    guard let mkt = mr else |e| { return err(e); }
 
     let props_r = (svc.store.query_proposals)(svc.store.context, market_id);
     let cur_prop_outcome = "";
@@ -405,7 +405,7 @@ pub fn finalize[C](
             cur_prop_id,
             version
         );
-        guard let _dec_id = dec_r else let e = err_of(dec_r) { return err(e); }
+        guard let _dec_id = dec_r else |e| { return err(e); }
 
         return ok(FinalizeResult {
             status: "FINALIZED",
@@ -426,7 +426,7 @@ pub fn finalize[C](
             }
         }
         let prop_r = (svc.store.insert_proposal)(svc.store.context, market_id, actor.id, outcome, reason, ev_ids, version);
-        guard let new_prop = prop_r else let e = err_of(prop_r) { return err(e); }
+        guard let new_prop = prop_r else |e| { return err(e); }
 
         return ok(FinalizeResult {
             status: "PROPOSED_RESET",
@@ -468,7 +468,7 @@ pub fn finalize[C](
         cur_prop_id,
         version
     );
-    guard let _dec_id = dec_r else let e = err_of(dec_r) { return err(e); }
+    guard let _dec_id = dec_r else |e| { return err(e); }
 
     return ok(FinalizeResult {
         status: "FINALIZED",
@@ -480,7 +480,7 @@ pub fn finalize[C](
 
 pub fn get_settlement_progress[C](svc: ResolutionService[C], market_id: str) -> result[SettlementProgress, str] {
     let jr = (svc.store.query_settlement_job)(svc.store.context, market_id);
-    guard let j = jr else let e = err_of(jr) { return err(e); }
+    guard let j = jr else |e| { return err(e); }
 
     return ok(SettlementProgress {
         market_id: j.market_id,
@@ -505,7 +505,7 @@ pub fn run_settlement[C](svc: ResolutionService[C], market_id: str) -> result[bo
 
 pub fn tick_watchers[C](svc: ResolutionService[C]) -> result[bool, str] {
     let r = (svc.store.tick_watchers)(svc.store.context);
-    guard let pending_markets = r else let e = err_of(r) { return err(e); }
+    guard let pending_markets = r else |e| { return err(e); }
     for m_id in pending_markets {
         let _ = run_settlement(svc, m_id);
     }

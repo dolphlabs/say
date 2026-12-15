@@ -39,7 +39,7 @@ pub fn process_one[C](actor: Actor[C], queued: QueuedCommand) -> result[Record, 
         return err("INVALID_COMMAND_WINDOW");
     }
     let decoded: result[core.Command, str] = json.decode(queued.payload);
-    guard let command = decoded else let e = err_of(decoded) { return err("INVALID_COMMAND_PAYLOAD: " + e); }
+    guard let command = decoded else |e| { return err("INVALID_COMMAND_PAYLOAD: " + e); }
     if command.kind != queued.command_type || command.ref != queued.command_ref {
         return err("INVALID_COMMAND_IDENTITY");
     }
@@ -59,14 +59,14 @@ pub fn process_one[C](actor: Actor[C], queued: QueuedCommand) -> result[Record, 
         let capacity=len(actor.book.slots)*2;
         if capacity>100000 { capacity=100000; }
         let grown=core.grow(&actor.book,capacity);
-        guard let book=grown else let e=err_of(grown) { return err("GROW_"+e); }
+        guard let book=grown else |e| { return err("GROW_"+e); }
         actor.book=book;
         actor.workspace=core.new_workspace(&actor.book,capacity);
         planned=core.plan(&actor.book,command,&mut actor.workspace);
     }
     if planned != "" { return err("PLAN_" + planned); }
     let materialized = record(&actor.book, &mut actor.workspace);
-    guard let transition = materialized else let e = err_of(materialized) { return err("RECORD_" + e); }
+    guard let transition = materialized else |e| { return err("RECORD_" + e); }
     if transition.command_ref != queued.command_ref || transition.seq != command.seq {
         return err("TRANSITION_IDENTITY_MISMATCH");
     }
@@ -80,11 +80,11 @@ pub fn process_one[C](actor: Actor[C], queued: QueuedCommand) -> result[Record, 
         let rejected_plan = core.plan(&actor.book, command, &mut actor.workspace);
         if rejected_plan != "" { return err("REJECTION_PLAN_" + rejected_plan); }
         let rejected_record = record(&actor.book, &mut actor.workspace);
-        guard let rejected_transition = rejected_record else let record_error = err_of(rejected_record) {
+        guard let rejected_transition = rejected_record else |record_error| {
             return err("REJECTION_RECORD_" + record_error);
         }
         let rejected_commit = actor.store.commit(actor.store.context, rejected_transition, command, actor.node_id, actor.epoch);
-        guard let _rejected = rejected_commit else let commit_error = err_of(rejected_commit) {
+        guard let _rejected = rejected_commit else |commit_error| {
             return err("REJECTION_COMMIT_UNCONFIRMED: " + commit_error);
         }
         if !_rejected { return err("REJECTION_COMMIT_NOT_CONFIRMED"); }

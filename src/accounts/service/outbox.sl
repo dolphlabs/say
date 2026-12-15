@@ -36,7 +36,7 @@ pub fn seal_code(secret: bytes, nonce: bytes, code: str) -> str {
 
 pub fn unseal_code(secret: bytes, nonce: bytes, sealed_hex: str) -> result[str, str] {
     let r = encoding.hex_decode(sealed_hex);
-    guard let sealed = r else let e = err_of(r) {
+    guard let sealed = r else |e| {
         return err(e);
     }
     if len(sealed) > 32 {
@@ -48,7 +48,7 @@ pub fn unseal_code(secret: bytes, nonce: bytes, sealed_hex: str) -> result[str, 
 
 fn otp_payload(secret: bytes, to: str, username: str, purpose: str, code: str) -> result[str, str] {
     let nr = crypto.rand(16);
-    guard let nonce = nr else let e = err_of(nr) {
+    guard let nonce = nr else |e| {
         return err(e);
     }
     let p = OtpEmail {
@@ -63,15 +63,15 @@ fn otp_payload(secret: bytes, to: str, username: str, purpose: str, code: str) -
 
 fn open_payload(secret: bytes, payload: str) -> result[Mail, str] {
     let r: result[OtpEmail, str] = json.decode(payload);
-    guard let p = r else let e = err_of(r) {
+    guard let p = r else |e| {
         return err("outbox payload: " + e);
     }
     let nr = encoding.hex_decode(p.nonce);
-    guard let nonce = nr else let e = err_of(nr) {
+    guard let nonce = nr else |e| {
         return err("outbox nonce: " + e);
     }
     let cr = unseal_code(secret, nonce, p.sealed);
-    guard let code = cr else let e = err_of(cr) {
+    guard let code = cr else |e| {
         return err(e);
     }
     return ok(Mail { to: p.to, username: p.username, purpose: p.purpose, code: code });
@@ -98,7 +98,7 @@ pub fn outbox_backoff_seconds(attempts: int) -> int {
 pub fn deliver[C, M](a: Auth[C], m: Mailer[M], id: str) -> int {
     let claim = a.store.claim_outbox;
     let r = claim(a.store.context, id, 20, outbox_lease_seconds());
-    guard let items = r else let e = err_of(r) {
+    guard let items = r else |e| {
         report(a, "outbox claim failed: " + e);
         return 0;
     }

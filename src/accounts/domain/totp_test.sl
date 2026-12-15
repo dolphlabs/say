@@ -3,7 +3,7 @@ fn test_base32_roundtrip() {
     let b = to_bytes(text);
     let encoded = base32_encode(b);
     let decoded_res = base32_decode(encoded);
-    guard let decoded = decoded_res else let e = err_of(decoded_res) {
+    guard let decoded = decoded_res else |e| {
         panic("base32_decode failed: " + e);
     }
     assert(to_str(decoded) == text);
@@ -11,7 +11,7 @@ fn test_base32_roundtrip() {
 
 fn test_totp_generation_and_verification() {
     let sec_res = generate_totp_secret();
-    guard let secret = sec_res else let e = err_of(sec_res) {
+    guard let secret = sec_res else |e| {
         panic("generate_totp_secret failed: " + e);
     }
     assert(len(secret) == 32);
@@ -22,7 +22,7 @@ fn test_totp_generation_and_verification() {
 
     // Verifying with valid code and time
     let v_res = verify_totp(secret, code, t, 0);
-    guard let step = v_res else let e = err_of(v_res) {
+    guard let step = v_res else |e| {
         panic("verify_totp failed: " + e);
     }
     assert(step == compute_step(t));
@@ -43,7 +43,7 @@ fn test_totp_generation_and_verification() {
     let code_prev = totp_code_at(secret, t);
     let t_next = t + 25; // still in grace or next
     let v_next = verify_totp(secret, code_prev, t_next, 0);
-    guard let _ = v_next else let e = err_of(v_next) {
+    guard let _ = v_next else |e| {
         panic("expected v_next to succeed: " + e);
     }
 }

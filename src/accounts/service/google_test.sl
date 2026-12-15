@@ -12,7 +12,7 @@ fn now_unix() -> int {
 
 fn expect_rejected(a: Auth[Fake], token: str, nonce: str, why: str) {
     let r = check_id_token(a, token, nonce, now_unix());
-    guard let _c = r else let e = err_of(r) {
+    guard let _c = r else |e| {
         assert(strings.contains(e, why), "expected '" + why + "', got: " + e);
         return;
     }
@@ -22,7 +22,7 @@ fn expect_rejected(a: Auth[Fake], token: str, nonce: str, why: str) {
 fn test_should_accept_a_good_google_id_token() {
     let a = fresh(new_fake());
     let r = check_id_token(a, fixture_good(), fixture_nonce(), now_unix());
-    guard let c = r else let e = err_of(r) { panic(e); }
+    guard let c = r else |e| { panic(e); }
     assert(c.sub == "google-sub-7701");
     assert((c.email ?? "") == "g.tester@gmail.com");
 }
@@ -54,7 +54,7 @@ fn state_of(url: str) -> str {
 // the test rewrites the stored state to carry it, as Google would echo it.
 fn start_with_fixed_nonce(f: Fake, a: Auth[Fake], intent: str, account_id: str) -> str {
     let r = google_start(a, intent, account_id);
-    guard let url = r else let fl = err_of(r) { panic(inspect(fl.why)); }
+    guard let url = r else |fl| { panic(inspect(fl.why)); }
     assert(strings.contains(url, "code_challenge_method=S256"));
     let state = state_of(url);
     let key = "oauth:state:" + encoding.hex_encode(hash_token(state));
@@ -74,24 +74,24 @@ fn test_should_sign_up_with_google_then_log_in_with_it() {
     let a = fresh(f);
     let state = start_with_fixed_nonce(f, a, "signup", "");
     let cr = google_callback(a, state, "auth-code", meta());
-    guard let cb = cr else let fl = err_of(cr) { panic(inspect(fl.why) + " " + fl.detail); }
+    guard let cb = cr else |fl| { panic(inspect(fl.why) + " " + fl.detail); }
     assert(cb.kind == CallbackKind.Pending);
     assert(cb.email_masked == "g•••@gmail.com", cb.email_masked);
 
     let replay = google_callback(a, state, "auth-code", meta());
-    guard let _x = replay else let fl = err_of(replay) {
+    guard let _x = replay else |fl| {
         assert(fl.why == Why.PendingExpired, inspect(fl.why));
         let hr = hold_username(a, "gtester", "10.0.0.5");
         guard let hold = hr else { panic("hold"); }
         let done = google_complete(a, cb.pending_token, "gtester", hold.hold_id, meta());
-        guard let s = done else let df = err_of(done) { panic(inspect(df.why)); }
+        guard let s = done else |df| { panic(inspect(df.why)); }
         guard let grant = s.grant else { panic("no grant"); }
         assert(grant.amount == 1000);
         assert(s.account.google_linked && !s.account.has_password);
 
         let again = start_with_fixed_nonce(f, a, "login", "");
         let lr = google_callback(a, again, "auth-code-2", meta());
-        guard let login_cb = lr else let lf = err_of(lr) { panic(inspect(lf.why)); }
+        guard let login_cb = lr else |lf| { panic(inspect(lf.why)); }
         assert(login_cb.kind == CallbackKind.SignedIn);
         assert(len(login_cb.session_token) > 20);
         return;
@@ -110,7 +110,7 @@ fn test_should_refuse_google_for_an_email_a_password_account_owns() {
     f.id_token = fixture_existing_email();
     let state = start_with_fixed_nonce(f, a, "login", "");
     let cr = google_callback(a, state, "code", meta());
-    guard let _x = cr else let fl = err_of(cr) {
+    guard let _x = cr else |fl| {
         assert(fl.why == Why.GoogleEmailInUse, inspect(fl.why));
         return;
     }
@@ -124,7 +124,7 @@ fn test_should_fail_cleanly_when_google_times_out() {
     let state = start_with_fixed_nonce(f, a, "signup", "");
     let before = len(f.accounts);
     let cr = google_callback(a, state, "code", meta());
-    guard let _x = cr else let fl = err_of(cr) {
+    guard let _x = cr else |fl| {
         assert(fl.why == Why.GoogleFailed, inspect(fl.why));
         assert(len(f.accounts) == before, "account created on a failed exchange");
         return;
@@ -135,7 +135,7 @@ fn test_should_fail_cleanly_when_google_times_out() {
 fn test_should_require_a_session_to_link_google() {
     let a = fresh(new_fake());
     let r = google_start(a, "link", "");
-    guard let _u = r else let fl = err_of(r) {
+    guard let _u = r else |fl| {
         assert(fl.why == Why.Unauthenticated);
         return;
     }

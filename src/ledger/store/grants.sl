@@ -41,7 +41,7 @@ fn approved_policy(c: pg.Conn, d: until) -> result[opt[PolicyRow], str] {
     let none_args: [pg.Arg] = [];
     let r: result[[PolicyRow], str] = zokor.conn_query_all(c,
         "select id::text as id, amount, season_cap from issuance_policies where status = 'APPROVED'", none_args, d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     let none_row: opt[PolicyRow] = none;
@@ -67,7 +67,7 @@ fn seed_budget(c: pg.Conn, season_id: str, policy: PolicyRow, d: until) -> resul
 
 pub fn seed_budget_if_approved(c: pg.Conn, season_id: str, d: until) -> result[int, str] {
     let pr = approved_policy(c, d);
-    guard let found = pr else let e = err_of(pr) {
+    guard let found = pr else |e| {
         return err(e);
     }
     guard let policy = found else {
@@ -83,7 +83,7 @@ gc struct RemainingRow {
 fn budget_rows(c: pg.Conn, season_id: str, d: until) -> result[int, str] {
     let r: result[[CountRow], str] = zokor.conn_query_all(c,
         "select count(*)::bigint as n from issuance_budget where season_id = $1::uuid", [pg.arg_text(season_id)], d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     return ok(rows[0].n);
@@ -98,7 +98,7 @@ fn take_one(c: pg.Conn, season_id: str, policy: PolicyRow, first: int, d: until)
             "update issuance_budget set remaining = remaining - $3 " +
             "where season_id = $1::uuid and shard = $2 and remaining >= $3 returning remaining",
             [pg.arg_text(season_id), pg.arg_int(shard), pg.arg_int(policy.amount)], d);
-        guard let rows = r else let e = err_of(r) {
+        guard let rows = r else |e| {
             return err(e);
         }
         if len(rows) == 1 {
@@ -119,7 +119,7 @@ fn take_many(c: pg.Conn, season_id: str, policy: PolicyRow, want: int, d: until)
         let r: result[[RemainingRow], str] = zokor.conn_query_all(c,
             "select remaining from issuance_budget where season_id = $1::uuid and shard = $2 for update",
             [pg.arg_text(season_id), pg.arg_int(shard)], d);
-        guard let rows = r else let e = err_of(r) {
+        guard let rows = r else |e| {
             return err(e);
         }
         if len(rows) == 0 {
@@ -134,7 +134,7 @@ fn take_many(c: pg.Conn, season_id: str, policy: PolicyRow, want: int, d: until)
         }
         let ur = exec(c, "update issuance_budget set remaining = remaining - $3 where season_id = $1::uuid and shard = $2",
                       [pg.arg_text(season_id), pg.arg_int(shard), pg.arg_int(n * policy.amount)], d);
-        guard let _u = ur else let e = err_of(ur) {
+        guard let _u = ur else |e| {
             return err(e);
         }
         taken = taken + n;
@@ -153,7 +153,7 @@ fn take_budget(c: pg.Conn, season_id: str, policy: PolicyRow, want: int, first: 
         } else {
             r = take_many(c, season_id, policy, want, d);
         }
-        guard let taken = r else let e = err_of(r) {
+        guard let taken = r else |e| {
             return err(e);
         }
         if taken > 0 || attempt == 1 {
@@ -164,12 +164,12 @@ fn take_budget(c: pg.Conn, season_id: str, policy: PolicyRow, want: int, first: 
         // Seed if it is missing, then look once more before calling the
         // cap reached.
         let br = budget_rows(c, season_id, d);
-        guard let rows = br else let e = err_of(br) {
+        guard let rows = br else |e| {
             return err(e);
         }
         if rows == 0 {
             let sr = seed_budget(c, season_id, policy, d);
-            guard let _s = sr else let e = err_of(sr) {
+            guard let _s = sr else |e| {
                 return err(e);
             }
         }
@@ -185,7 +185,7 @@ fn claim(c: pg.Conn, season_id: str, policy: PolicyRow, ids: [str], d: until) ->
         "and a.email_verified_at is not null and a.deleted_at is null " +
         "order by a.id on conflict (account_id, season_id) do nothing returning account_id::text as id",
         [pg.arg_text(season_id), pg.arg_int(policy.amount), pg.arg_text(policy.id), pg.arg_text(text_array(ids))], d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     let out: [str] = [];
@@ -219,7 +219,7 @@ fn first_n(xs: [str], n: int) -> [str] {
 fn sql_step(c: pg.Conn, sql: str, d: until) -> opt[domain.LedgerError] {
     let none_args: [pg.Arg] = [];
     let r = exec(c, sql, none_args, d);
-    guard let _ok = r else let e = err_of(r) {
+    guard let _ok = r else |e| {
         return some(store_err(e));
     }
     return none;
@@ -233,7 +233,7 @@ fn sql_step(c: pg.Conn, sql: str, d: until) -> opt[domain.LedgerError] {
 pub fn grant_accounts(c: pg.Conn, season_id: str, ids: [str], d: until) -> result[GrantBatch, domain.LedgerError] {
     let none_ids: [str] = [];
     let pr = approved_policy(c, d);
-    guard let found = pr else let e = err_of(pr) {
+    guard let found = pr else |e| {
         return err(store_err(e));
     }
     guard let policy = found else {
@@ -247,7 +247,7 @@ pub fn grant_accounts(c: pg.Conn, season_id: str, ids: [str], d: until) -> resul
     let claimed: [str] = [];
     while true {
         let cr = claim(c, season_id, policy, want, d);
-        guard let got = cr else let e = err_of(cr) {
+        guard let got = cr else |e| {
             return err(store_err(e));
         }
         claimed = got;
@@ -259,12 +259,12 @@ pub fn grant_accounts(c: pg.Conn, season_id: str, ids: [str], d: until) -> resul
             push(txs, domain.grant_tx(id, season_id, policy.amount));
         }
         let posted = post_many(c, txs, d);
-        guard let _p = posted else let e = err_of(posted) {
+        guard let _p = posted else |e| {
             let _r = sql_step(c, "rollback to savepoint ledger_grant", d);
             return err(e);
         }
         let tr = take_budget(c, season_id, policy, len(claimed), domain.shard_of(claimed[0]), d);
-        guard let funded = tr else let e = err_of(tr) {
+        guard let funded = tr else |e| {
             return err(store_err(e));
         }
         if funded == len(claimed) {
@@ -295,7 +295,7 @@ pub fn grant_season_allowance(c: pg.Conn, account_id: str, season_id: str, d: un
     let sr: result[[SeasonRow], str] = zokor.conn_query_all(c,
         "select id::text as id, ordinal, starts_at, ends_at, status from seasons where id = $1::uuid",
         [pg.arg_text(season_id)], d);
-    guard let seasons = sr else let e = err_of(sr) {
+    guard let seasons = sr else |e| {
         return err(store_err(e));
     }
     if len(seasons) == 0 || seasons[0].status != domain.active() {
@@ -305,14 +305,14 @@ pub fn grant_season_allowance(c: pg.Conn, account_id: str, season_id: str, d: un
     let er: result[[AmountRow], str] = zokor.conn_query_all(c,
         "select amount from issuance_grants where account_id = $1::uuid and season_id = $2::uuid",
         [pg.arg_text(account_id), pg.arg_text(season_id)], d);
-    guard let had = er else let e = err_of(er) {
+    guard let had = er else |e| {
         return err(store_err(e));
     }
     if len(had) > 0 {
         return ok(some(domain.Grant { amount: had[0].amount, season_ordinal: s.ordinal, season_ends_at: s.ends_at }));
     }
     let br = grant_accounts(c, season_id, [account_id], d);
-    guard let batch = br else let e = err_of(br) {
+    guard let batch = br else |e| {
         return err(e);
     }
     if len(batch.granted) == 1 {
@@ -321,7 +321,7 @@ pub fn grant_season_allowance(c: pg.Conn, account_id: str, season_id: str, d: un
     let again: result[[AmountRow], str] = zokor.conn_query_all(c,
         "select amount from issuance_grants where account_id = $1::uuid and season_id = $2::uuid",
         [pg.arg_text(account_id), pg.arg_text(season_id)], d);
-    guard let raced = again else let e = err_of(again) {
+    guard let raced = again else |e| {
         return err(store_err(e));
     }
     if len(raced) > 0 {
@@ -337,7 +337,7 @@ pub fn grant_current_season(c: pg.Conn, account_id: str, d: until) -> result[opt
     let sr: result[[SeasonIdRow], str] = zokor.conn_query_all(c,
         "select id::text as season_id from seasons where status = 'ACTIVE' and starts_at <= now() and ends_at > now()",
         none_args, d);
-    guard let rows = sr else let e = err_of(sr) {
+    guard let rows = sr else |e| {
         return err(store_err(e));
     }
     if len(rows) == 0 {
@@ -362,14 +362,14 @@ fn to_run(r: RunRow) -> service.GrantRun {
 fn st_grant_run(p: Postgres, season_id: str) -> result[service.GrantRun, str] {
     let ir = pg.pool_query(p.pool, "insert into grant_runs (season_id) values ($1::uuid) on conflict (season_id) do nothing",
                            [pg.arg_text(season_id)], deadline(p));
-    guard let _i = ir else let e = err_of(ir) {
+    guard let _i = ir else |e| {
         return err(e);
     }
     let r: result[opt[RunRow], str] = zokor.query_one(p.pool,
         "select season_id::text as season_id, last_account_id::text as last_account_id, granted, skipped, " +
         "finished_at is not null as finished, halted_reason from grant_runs where season_id = $1::uuid",
         [pg.arg_text(season_id)], deadline(p));
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(e);
     }
     guard let row = found else {
@@ -387,7 +387,7 @@ fn st_eligible_after(p: Postgres, cursor: str, limit: int) -> result[[str], str]
         "select id::text as id from accounts where kind = 'USER' and status = 'ACTIVE' " +
         "and email_verified_at is not null and deleted_at is null and id > $1::uuid order by id limit $2",
         [pg.arg_text(after), pg.arg_int(limit)], deadline(p));
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     let out: [str] = [];
@@ -406,12 +406,12 @@ gc struct ChunkArg {
 fn chunk_tx(c: pg.Conn, a: ChunkArg) -> result[service.ChunkResult, str] {
     let d = until_of(time.mono() + a.timeout);
     let br = grant_accounts(c, a.season_id, a.ids, d);
-    guard let batch = br else let e = err_of(br) {
+    guard let batch = br else |e| {
         return err(domain.encode(e));
     }
     let ur = exec(c, "update grant_runs set granted = granted + $2, skipped = skipped + $3 where season_id = $1::uuid",
                   [pg.arg_text(a.season_id), pg.arg_int(len(batch.granted)), pg.arg_int(batch.skipped)], d);
-    guard let _u = ur else let e = err_of(ur) {
+    guard let _u = ur else |e| {
         return err(e);
     }
     return ok(service.ChunkResult { granted: len(batch.granted), skipped: batch.skipped, halt: batch.halt });
@@ -428,7 +428,7 @@ fn st_grant_chunk(p: Postgres, season_id: str, ids: [str]) -> result[service.Chu
 fn st_grant_advance(p: Postgres, season_id: str, cursor: str) -> result[bool, str] {
     let r = pg.pool_query(p.pool, "update grant_runs set last_account_id = $2::uuid where season_id = $1::uuid",
                           [pg.arg_text(season_id), pg.arg_text(cursor)], deadline(p));
-    guard let _rows = r else let e = err_of(r) {
+    guard let _rows = r else |e| {
         return err(e);
     }
     return ok(true);
@@ -448,7 +448,7 @@ fn finish_tx(c: pg.Conn, a: FinishArg) -> result[service.GrantRun, str] {
         "where season_id = $1::uuid returning season_id::text as season_id, last_account_id::text as last_account_id, " +
         "granted, skipped, finished_at is not null as finished, halted_reason",
         [pg.arg_text(a.season_id), pg.arg_text(a.halt)], d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     if len(rows) != 1 {
@@ -460,12 +460,12 @@ fn finish_tx(c: pg.Conn, a: FinishArg) -> result[service.GrantRun, str] {
     if len(a.halt) > 0 {
         ev.set_str("halted_reason", a.halt);
         let ar = emit(c, "alert.issuance_halted", ev, d);
-        guard let _a = ar else let e = err_of(ar) {
+        guard let _a = ar else |e| {
             return err(e);
         }
     }
     let er = emit(c, "season.grants_done", ev, d);
-    guard let _e = er else let e = err_of(er) {
+    guard let _e = er else |e| {
         return err(e);
     }
     return ok(run);
@@ -513,7 +513,7 @@ fn database_now(c: pg.Conn, d: until) -> result[int, str] {
     let args: [pg.Arg] = [];
     let r: result[[NowRow], str] = zokor.conn_query_all(c,
         "select (extract(epoch from clock_timestamp())*1000)::bigint as now",args,d);
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     return ok(rows[0].now);
 }
 
@@ -527,7 +527,7 @@ fn policy_view(c: pg.Conn, policy_id: str, d: until) -> result[service.PolicyVie
         "where r.kind='issuance_policy' and r.subject_id=p.id and r.payload_hash=issuance_policy_payload_hash(p.id) " +
         "and d.decision='approved') v),'') as approvals from issuance_policies p where p.id=$1::uuid",
         [pg.arg_text(policy_id)],d);
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) == 0 { return err("no policy " + policy_id); }
     return ok(to_view(rows[0]));
 }
@@ -540,7 +540,7 @@ fn policy_vote_count(c: pg.Conn, policy_id: str, hash: str, requester: str, d: u
         "where r.kind='issuance_policy' and r.subject_id=$1::uuid and r.payload_hash=$2 and d.decision='approved' " +
         "and d.decided_by<>$3::uuid) votes",
         [pg.arg_text(policy_id),pg.arg_text(hash),pg.arg_text(requester)],d);
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     return ok(rows[0].n);
 }
 
@@ -550,14 +550,14 @@ fn policy_actor_voted(c: pg.Conn, policy_id: str, hash: str, actor: str, d: unti
         "union select 1 from approval_requests r join approval_decisions d on d.approval_id=r.id " +
         "where r.kind='issuance_policy' and r.subject_id=$1::uuid and r.payload_hash=$2 and d.decided_by=$3::uuid) as present",
         [pg.arg_text(policy_id),pg.arg_text(hash),pg.arg_text(actor)],d);
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     return ok(rows[0].present);
 }
 
 fn propose_tx(c: pg.Conn, a: PolicyArg) -> result[str, str] {
     let d = until_of(time.mono() + a.timeout);
     let orr: result[[CountRow], str] = zokor.conn_query_all(c,is_operator_sql(),[pg.arg_text(a.operator)],d);
-    guard let ops = orr else let e = err_of(orr) { return err(e); }
+    guard let ops = orr else |e| { return err(e); }
     if ops[0].n == 0 { return err("operator " + a.operator + " has no admin role"); }
     let r: result[[IdRow], str] = zokor.conn_query_all(c,
         "insert into issuance_policies (amount, season_cap, status, proposed_by) " +
@@ -565,7 +565,7 @@ fn propose_tx(c: pg.Conn, a: PolicyArg) -> result[str, str] {
         "where exists (select 1 from account_roles where account_id = $3::uuid and role in ('admin', 'super_admin')) " +
         "returning id::text as id",
         [pg.arg_int(a.amount), pg.arg_int(a.cap), pg.arg_text(a.operator)],d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     if len(rows) == 0 {
@@ -573,13 +573,13 @@ fn propose_tx(c: pg.Conn, a: PolicyArg) -> result[str, str] {
     }
     let hash_result: result[[PolicyHashRow], str] = zokor.conn_query_all(c,
         "select issuance_policy_payload_hash($1::uuid) as hash",[pg.arg_text(rows[0].id)],d);
-    guard let hashes = hash_result else let e = err_of(hash_result) { return err(e); }
+    guard let hashes = hash_result else |e| { return err(e); }
     let nr = database_now(c,d);
-    guard let now = nr else let e = err_of(nr) { return err(e); }
+    guard let now = nr else |e| { return err(e); }
     for slot in [1,2] {
         let requested = approvals.request(c,"issuance_policy","issuance_policy",rows[0].id,hashes[0].hash,
             a.operator,1,slot,"Approve issuance policy",now,d);
-        guard let _request_id = requested else let e = err_of(requested) { return err(e); }
+        guard let _request_id = requested else |e| { return err(e); }
     }
     return ok(rows[0].id);
 }
@@ -589,70 +589,70 @@ fn approve_tx(c: pg.Conn, a: ApproveArg) -> result[service.PolicyView, str] {
     let orr: result[[CountRow], str] = zokor.conn_query_all(c,
         "select count(*)::bigint as n from account_roles where account_id=$1::uuid and role='super_admin'",
         [pg.arg_text(a.operator)],d);
-    guard let ops = orr else let e = err_of(orr) { return err(e); }
+    guard let ops = orr else |e| { return err(e); }
     if ops[0].n == 0 {
         return err("operator " + a.operator + " has no super_admin role");
     }
     let sr: result[[PolicyViewRow], str] = zokor.conn_query_all(c,
         "select p.id::text as id,p.amount,p.season_cap,p.status,p.proposed_by::text as proposed_by,coalesce((select string_agg(v.operator_id,',' order by v.approved_at,v.operator_id) from (select a.operator_id::text as operator_id,a.approved_at from issuance_policy_approvals a where a.policy_id=p.id union all select d.decided_by::text as operator_id,d.decided_at as approved_at from approval_requests r join approval_decisions d on d.approval_id=r.id where r.kind='issuance_policy' and r.subject_id=p.id and r.payload_hash=issuance_policy_payload_hash(p.id) and d.decision='approved') v),'') as approvals from issuance_policies p where p.id=$1::uuid for update",
         [pg.arg_text(a.policy_id)],d);
-    guard let st = sr else let e = err_of(sr) { return err(e); }
+    guard let st = sr else |e| { return err(e); }
     if len(st) == 0 {
         return err("no policy " + a.policy_id);
     }
     let hash_result: result[[PolicyHashRow], str] = zokor.conn_query_all(c,
         "select issuance_policy_payload_hash($1::uuid) as hash",[pg.arg_text(a.policy_id)],d);
-    guard let hashes = hash_result else let e = err_of(hash_result) { return err(e); }
+    guard let hashes = hash_result else |e| { return err(e); }
     if a.operator == st[0].proposed_by {
         return err("SELF_APPROVAL_FORBIDDEN");
     }
     let voted = policy_actor_voted(c,a.policy_id,hashes[0].hash,a.operator,d);
-    guard let already_voted = voted else let e = err_of(voted) { return err(e); }
+    guard let already_voted = voted else |e| { return err(e); }
     if already_voted { return ok(to_view(st[0])); }
     if st[0].status != "PROPOSED" {
         return err("policy " + a.policy_id + " is " + st[0].status);
     }
     let pr = approvals.pending(c,"issuance_policy",a.policy_id,hashes[0].hash,d);
-    guard let pending = pr else let e = err_of(pr) { return err(e); }
+    guard let pending = pr else |e| { return err(e); }
     guard let request = pending else { return err("STALE_APPROVAL"); }
     let nr = database_now(c,d);
-    guard let now = nr else let e = err_of(nr) { return err(e); }
+    guard let now = nr else |e| { return err(e); }
     let decided = approvals.decide(c,request,a.operator,"approved","",now,d);
-    guard let _decision = decided else let e = err_of(decided) { return err(e); }
+    guard let _decision = decided else |e| { return err(e); }
     let ar = exec(c,
         "insert into audit_events(actor_id,action,target_type,target_id,detail) " +
         "values($1::uuid,'issuance_policy.approve','issuance_policy',$2,$3::jsonb)",
         [pg.arg_text(a.operator),pg.arg_text(a.policy_id),
          pg.arg_text(zokor.jobj().set_str("approval_id",request.id).set_str("payload_hash",hashes[0].hash).render())],d);
-    guard let _a = ar else let e = err_of(ar) { return err(e); }
+    guard let _a = ar else |e| { return err(e); }
     let count_result = policy_vote_count(c,a.policy_id,hashes[0].hash,st[0].proposed_by,d);
-    guard let votes = count_result else let e = err_of(count_result) { return err(e); }
+    guard let votes = count_result else |e| { return err(e); }
     if votes >= 2 {
         let none_args: [pg.Arg] = [];
         let rr = exec(c,"update issuance_policies set status='REVOKED',revoked_at=now() where status='APPROVED'",
                       none_args,d);
-        guard let _r = rr else let e = err_of(rr) { return err(e); }
+        guard let _r = rr else |e| { return err(e); }
         let ur = exec(c,
             "update issuance_policies set status='APPROVED',approved_at=now() where id=$1::uuid and status='PROPOSED'",
             [pg.arg_text(a.policy_id)],d);
-        guard let _u = ur else let e = err_of(ur) { return err(e); }
+        guard let _u = ur else |e| { return err(e); }
         let gr = exec(c,
             "update grant_runs g set finished_at=null,halted_reason=null,last_account_id=null " +
             "from seasons s where s.id=g.season_id and s.status='ACTIVE' and g.halted_reason is not null",
             none_args,d);
-        guard let _g = gr else let e = err_of(gr) { return err(e); }
+        guard let _g = gr else |e| { return err(e); }
         let applied = exec(c,
             "insert into approval_applications(approval_id,subject_id,applied_at) " +
             "select r.id,r.subject_id,now() from approval_requests r join approval_state s on s.approval_id=r.id " +
             "where r.kind='issuance_policy' and r.subject_id=$1::uuid and r.payload_hash=$2 and s.status='approved' " +
             "on conflict(approval_id) do nothing",
             [pg.arg_text(a.policy_id),pg.arg_text(hashes[0].hash)],d);
-        guard let _applied = applied else let e = err_of(applied) { return err(e); }
+        guard let _applied = applied else |e| { return err(e); }
         let emitted = exec(c,
             "insert into outbox_events(type,payload,created_at) " +
             "values('issuance_policy.approved',$1::jsonb,now())",
             [pg.arg_text(zokor.jobj().set_str("policy_id",a.policy_id).set_str("payload_hash",hashes[0].hash).render())],d);
-        guard let _event = emitted else let e = err_of(emitted) { return err(e); }
+        guard let _event = emitted else |e| { return err(e); }
     }
     return policy_view(c,a.policy_id,d);
 }
@@ -672,7 +672,7 @@ fn st_policies(p: Postgres) -> result[[service.PolicyView], str] {
     let r: result[[PolicyViewRow], str] = zokor.query_all(p.pool,
         "select p.id::text as id,p.amount,p.season_cap,p.status,p.proposed_by::text as proposed_by,coalesce((select string_agg(v.operator_id,',' order by v.approved_at,v.operator_id) from (select a.operator_id::text as operator_id,a.approved_at from issuance_policy_approvals a where a.policy_id=p.id union all select d.decided_by::text as operator_id,d.decided_at as approved_at from approval_requests r join approval_decisions d on d.approval_id=r.id where r.kind='issuance_policy' and r.subject_id=p.id and r.payload_hash=issuance_policy_payload_hash(p.id) and d.decision='approved') v),'') as approvals from issuance_policies p order by p.created_at desc",
         none_args, deadline(p));
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     let out: [service.PolicyView] = [];

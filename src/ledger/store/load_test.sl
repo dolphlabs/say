@@ -110,7 +110,7 @@ fn test_load_post_under_contention() {
     let all: [int] = [];
     for h in hs {
         let r = join_wait(h);
-        guard let xs = r else let x = err_of(r) { panic(x); }
+        guard let xs = r else |x| { panic(x); }
         for x in xs {
             push(all, x);
         }
@@ -125,7 +125,7 @@ fn balance_lane(e: Env, users: [str], lane: int, n: int) -> [int] {
     for k in 0..n {
         let sw = timez.start_stopwatch();
         let r = st_balance(e.store, users[(lane + k) % len(users)], 0);
-        guard let _b = r else let x = err_of(r) { panic(x); }
+        guard let _b = r else |x| { panic(x); }
         push(out, sw.elapsed());
     }
     return out;
@@ -150,7 +150,7 @@ fn test_load_balance_reads() {
         let all: [int] = [];
         for h in hs {
             let r = join_wait(h);
-            guard let xs = r else let x = err_of(r) { panic(x); }
+            guard let xs = r else |x| { panic(x); }
             for x in xs {
                 push(all, x);
             }

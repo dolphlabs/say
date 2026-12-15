@@ -23,14 +23,14 @@ fn open_pool(url: str) -> pg.Pool {
     let cfg: map[str]str = {};
     cfg["DATABASE_URL"] = url;
     let opened = zokor.pg_from_config(zokor.config_from_values(cfg));
-    guard let pool = opened else let e = err_of(opened) { panic(e); }
+    guard let pool = opened else |e| { panic(e); }
     return pool;
 }
 
 fn run_sql(pool: pg.Pool, sql: str) {
     let args: [pg.Arg] = [];
     let r = pg.pool_query(pool, sql, args, until_of(time.mono() + 30000000000));
-    guard let _ok = r else let e = err_of(r) { panic(e); }
+    guard let _ok = r else |e| { panic(e); }
 }
 
 fn fresh_db() -> opt[TestDb] {
@@ -44,9 +44,9 @@ fn fresh_db() -> opt[TestDb] {
     run_sql(base, "create database " + name);
     let owner = open_pool(strings.replace(url, "/say_test?", "/" + name + "?"));
     let migrations = zokor.load_migrations("migrations", zokor.migration_limits());
-    guard let loaded = migrations else let e = err_of(migrations) { panic(e); }
+    guard let loaded = migrations else |e| { panic(e); }
     let applied = zokor.migrate(owner, loaded, until_of(time.mono() + 60000000000));
-    guard let _done = applied else let e = err_of(applied) { panic(e); }
+    guard let _done = applied else |e| { panic(e); }
     let app = open_pool(strings.replace(app_url, "/say_test?", "/" + name + "?"));
     return some(TestDb { base: base, owner: owner, app: app, name: name });
 }
@@ -68,7 +68,7 @@ fn test_should_read_positions_with_the_proposed_outcome_from_market_resolutions(
     run_sql(p, "insert into positions(account_id,market_id,season_id,outcome,qty,cost_basis) values ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000004','YES',10,300),('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000006','00000000-0000-4000-8000-000000000004','NO',4,120)");
     let store = make_postgres_portfolio_store(db.app);
     let r = (store.read_positions)(store.context, "00000000-0000-4000-8000-000000000001", 0);
-    guard let rows = r else let e = err_of(r) { panic(e); }
+    guard let rows = r else |e| { panic(e); }
     assert(len(rows) == 2, inspect(len(rows)));
     for row in rows {
         if row.slug == "one" {
@@ -78,10 +78,10 @@ fn test_should_read_positions_with_the_proposed_outcome_from_market_resolutions(
         }
     }
     let b = (store.read_balance)(store.context, "00000000-0000-4000-8000-000000000001", 0);
-    guard let _b = b else let e = err_of(b) { panic(e); }
+    guard let _b = b else |e| { panic(e); }
     let h = (store.read_held_shares)(store.context, "00000000-0000-4000-8000-000000000001", 0);
-    guard let _h = h else let e = err_of(h) { panic(e); }
+    guard let _h = h else |e| { panic(e); }
     let res = (store.read_results)(store.context, "00000000-0000-4000-8000-000000000001", 0);
-    guard let _res = res else let e = err_of(res) { panic(e); }
+    guard let _res = res else |e| { panic(e); }
     close_db(db);
 }

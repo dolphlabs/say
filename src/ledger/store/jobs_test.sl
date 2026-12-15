@@ -7,7 +7,7 @@ import "../service" as service;
 
 fn ledger_on(e: Env, now: str) -> service.Ledger[Postgres] {
     let z = timez.load_zone("Africa/Lagos");
-    guard let zone = z else let x = err_of(z) { panic(x); }
+    guard let zone = z else |x| { panic(x); }
     let cfg = service.default_config(anchor(), zone);
     cfg.chunk_size = 50;
     return service.new_ledger(ledger_store(e.store), cfg, timez.fixed_clock(at(now)));
@@ -34,7 +34,7 @@ gc struct CrashArg {
 // leaves behind, which must be nothing.
 fn crash_body(c: pg.Conn, a: CrashArg) -> result[int, str] {
     let r = grant_accounts(c, a.season, a.ids, dl());
-    guard let _b = r else let x = err_of(r) { return err(domain.encode(x)); }
+    guard let _b = r else |x| { return err(domain.encode(x)); }
     return err("killed mid-chunk");
 }
 
@@ -45,12 +45,12 @@ fn test_should_resume_a_killed_rollover_without_doubles_or_gaps() {
     let total = eligible_count(e);
     let _run = st_grant_run(e.store, s1);
     let first = st_eligible_after(e.store, "", 50);
-    guard let ids = first else let x = err_of(first) { panic(x); }
+    guard let ids = first else |x| { panic(x); }
     let ok1 = st_grant_chunk(e.store, s1, ids);
-    guard let _c = ok1 else let x = err_of(ok1) { panic(x); }
+    guard let _c = ok1 else |x| { panic(x); }
     let _adv = st_grant_advance(e.store, s1, ids[len(ids) - 1]);
     let second = st_eligible_after(e.store, ids[len(ids) - 1], 50);
-    guard let ids2 = second else let x = err_of(second) { panic(x); }
+    guard let ids2 = second else |x| { panic(x); }
     let crashed = zokor.transaction(e.app, CrashArg { season: s1, ids: ids2 }, crash_body, dl());
     if let _n = crashed {
         panic("crash body committed");
@@ -101,7 +101,7 @@ fn test_should_signal_a_boundary_left_unapplied_for_two_minutes() {
     let l = ledger_on(e, "2026-10-12T10:00:00Z");
     let _w = service.season_tick(l, at("2026-10-12T10:00:00Z"));
     let hold = st_lease_try(e.store, service.lock_seasons());
-    guard let held = hold else let x = err_of(hold) { panic(x); }
+    guard let held = hold else |x| { panic(x); }
     guard let id = held else { panic("lease"); }
     let other = ledger_on(e, "2026-10-25T23:03:00Z");
     let _v = service.season_tick(other, at("2026-10-25T23:03:00Z"));
@@ -179,7 +179,7 @@ fn grant_all(e: Env, season: str, ids: [str], lanes: int, lock_issuance: bool) -
     let first = "";
     for h in hs {
         let r = join_wait(h);
-        guard let lr = r else let x = err_of(r) {
+        guard let lr = r else |x| {
             errors += 1;
             first = x;
             continue;
@@ -200,7 +200,7 @@ fn bulk_ids(e: Env, n: int, tag: str) -> [str] {
     let pattern = tag + "%";
     let r: result[[IdRow], str] = zokor.query_all(e.app,
         "select id::text as id from accounts where username like $1 order by id", [pg.arg_text(pattern)], dl());
-    guard let rows = r else let x = err_of(r) { panic(x); }
+    guard let rows = r else |x| { panic(x); }
     let out: [str] = [];
     for row in rows {
         push(out, row.id);

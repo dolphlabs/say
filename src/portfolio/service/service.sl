@@ -16,17 +16,17 @@ pub fn get_summary[C](
     stats_map: map[str]MarketPriceStats
 ) -> result[domain.SummaryView, str] {
     let bal_res = (s.store.read_balance)(s.store.context, account_id, season_ordinal);
-    guard let bal = bal_res else let e = err_of(bal_res) {
+    guard let bal = bal_res else |e| {
         return err(e);
     }
 
     let held_shares_res = (s.store.read_held_shares)(s.store.context, account_id, season_ordinal);
-    guard let raw_held_shares = held_shares_res else let e = err_of(held_shares_res) {
+    guard let raw_held_shares = held_shares_res else |e| {
         return err(e);
     }
 
     let pos_res = (s.store.read_positions)(s.store.context, account_id, season_ordinal);
-    guard let raw_positions = pos_res else let e = err_of(pos_res) {
+    guard let raw_positions = pos_res else |e| {
         return err(e);
     }
 
@@ -104,7 +104,7 @@ pub fn get_positions[C](
     stats_map: map[str]MarketPriceStats
 ) -> result[[domain.PositionView], str] {
     let pos_res = (s.store.read_positions)(s.store.context, account_id, season_ordinal);
-    guard let raw_positions = pos_res else let e = err_of(pos_res) {
+    guard let raw_positions = pos_res else |e| {
         return err(e);
     }
 
@@ -177,7 +177,7 @@ pub fn get_results[C](
     season_ordinal: int
 ) -> result[[domain.ResultView], str] {
     let res = (s.store.read_results)(s.store.context, account_id, season_ordinal);
-    guard let raw_results = res else let e = err_of(res) {
+    guard let raw_results = res else |e| {
         return err(e);
     }
 

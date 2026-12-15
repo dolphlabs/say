@@ -35,7 +35,7 @@ fn seasons_of(rows: [SeasonRow]) -> [domain.Season] {
 
 fn one_season(p: Postgres, sql: str, args: [pg.Arg]) -> result[opt[domain.Season], str] {
     let r: result[opt[SeasonRow], str] = zokor.query_one(p.pool, sql, args, deadline(p));
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         return err(e);
     }
     let none_season: opt[domain.Season] = none;
@@ -62,7 +62,7 @@ fn open_seasons_on(c: pg.Conn, d: until) -> result[[domain.Season], str] {
     let r: result[[SeasonRow], str] = zokor.conn_query_all(c,
         "select id::text as id, ordinal, starts_at, ends_at, status from seasons " +
         "where status <> 'FINALIZED' order by ordinal", none_args, d);
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     return ok(seasons_of(rows));
@@ -73,7 +73,7 @@ fn st_open_seasons(p: Postgres) -> result[[domain.Season], str] {
     let r: result[[SeasonRow], str] = zokor.query_all(p.pool,
         "select id::text as id, ordinal, starts_at, ends_at, status from seasons " +
         "where status <> 'FINALIZED' order by ordinal", none_args, deadline(p));
-    guard let rows = r else let e = err_of(r) {
+    guard let rows = r else |e| {
         return err(e);
     }
     return ok(seasons_of(rows));
@@ -95,14 +95,14 @@ pub fn season_can_finalize(c: pg.Conn, season_id: str, d: until) -> result[bool,
     let hr: result[[CountRow], str] = zokor.conn_query_all(c,
         "select count(*)::bigint as n from holds where season_id = $1::uuid and status = 'open'",
         [pg.arg_text(season_id)], d);
-    guard let holds = hr else let e = err_of(hr) { return err(e); }
+    guard let holds = hr else |e| { return err(e); }
     if holds[0].n > 0 { return ok(false); }
 
     let mr: result[[CountRow], str] = zokor.conn_query_all(c,
         "select count(*)::bigint as n from markets where season_id = $1::uuid " +
         "and status <> 'SETTLED' and status not in ('DRAFT', 'REJECTED', 'CHANGES_REQUESTED')",
         [pg.arg_text(season_id)], d);
-    guard let markets = mr else let e = err_of(mr) { return err(e); }
+    guard let markets = mr else |e| { return err(e); }
     if markets[0].n > 0 { return ok(false); }
 
     let jr: result[[CountRow], str] = zokor.conn_query_all(c,
@@ -110,7 +110,7 @@ pub fn season_can_finalize(c: pg.Conn, season_id: str, d: until) -> result[bool,
         "join markets m on m.id = j.market_id " +
         "where m.season_id = $1::uuid and j.done = false",
         [pg.arg_text(season_id)], d);
-    guard let jobs = jr else let e = err_of(jr) { return err(e); }
+    guard let jobs = jr else |e| { return err(e); }
     if jobs[0].n > 0 { return ok(false); }
 
     return ok(true);
@@ -147,11 +147,11 @@ gc struct TickArg {
 
 fn activate(c: pg.Conn, s: domain.Season, now: timez.Time, d: until) -> result[int, str] {
     let wr = system_wallets(c, s.id, d);
-    guard let _w = wr else let e = err_of(wr) {
+    guard let _w = wr else |e| {
         return err(e);
     }
     let br = seed_budget_if_approved(c, s.id, d);
-    guard let _b = br else let e = err_of(br) {
+    guard let _b = br else |e| {
         return err(e);
     }
     // Only the season that is live now gets a rollover; one missed while
@@ -159,7 +159,7 @@ fn activate(c: pg.Conn, s: domain.Season, now: timez.Time, d: until) -> result[i
     if domain.contains(s, now) {
         let gr = exec(c, "insert into grant_runs (season_id) values ($1::uuid) on conflict (season_id) do nothing",
                       [pg.arg_text(s.id)], d);
-        guard let _g = gr else let e = err_of(gr) {
+        guard let _g = gr else |e| {
             return err(e);
         }
     }
@@ -170,14 +170,14 @@ fn tick_tx(c: pg.Conn, t: TickArg) -> result[service.TickReport, str] {
     let d = until_of(time.mono() + t.timeout);
     let none_args: [pg.Arg] = [];
     let tz = exec(c, "set local timezone to 'UTC'", none_args, d);
-    guard let _tz = tz else let e = err_of(tz) {
+    guard let _tz = tz else |e| {
         return err(e);
     }
     let mr: result[[CountRow], str] = zokor.conn_query_all(c,
         "select count(*)::bigint as n from seasons " +
         "where starts_at <> $1::timestamptz + make_interval(secs => (ordinal - 1) * 1209600)",
         [pg.arg_time(t.anchor)], d);
-    guard let mismatched = mr else let e = err_of(mr) {
+    guard let mismatched = mr else |e| {
         return err(e);
     }
     if mismatched[0].n > 0 {
@@ -187,7 +187,7 @@ fn tick_tx(c: pg.Conn, t: TickArg) -> result[service.TickReport, str] {
     let target = domain.ordinal_at(t.anchor, t.now) + 1;
     let xr: result[[CountRow], str] = zokor.conn_query_all(c, "select coalesce(max(ordinal), 0)::bigint as n from seasons",
                                                            none_args, d);
-    guard let maxes = xr else let e = err_of(xr) {
+    guard let maxes = xr else |e| {
         return err(e);
     }
     for o in (maxes[0].n + 1)..(target + 1) {
@@ -195,13 +195,13 @@ fn tick_tx(c: pg.Conn, t: TickArg) -> result[service.TickReport, str] {
             "insert into seasons (ordinal, starts_at, ends_at, status) values ($1, $2, $3, 'SCHEDULED') " +
             "on conflict (ordinal) do nothing",
             [pg.arg_int(o), pg.arg_time(domain.starts_at(t.anchor, o)), pg.arg_time(domain.ends_at(t.anchor, o))], d);
-        guard let _i = ir else let e = err_of(ir) {
+        guard let _i = ir else |e| {
             return err(e);
         }
     }
 
     let sr = open_seasons_on(c, d);
-    guard let seasons = sr else let e = err_of(sr) {
+    guard let seasons = sr else |e| {
         return err(e);
     }
     let applied: [domain.Step] = [];
@@ -212,7 +212,7 @@ fn tick_tx(c: pg.Conn, t: TickArg) -> result[service.TickReport, str] {
         }
         let ur: result[[CountRow], str] = zokor.conn_query_all(c, sql,
             [pg.arg_text(step.season_id), pg.arg_text(step.from), pg.arg_text(step.to), pg.arg_time(t.now)], d);
-        guard let updated = ur else let e = err_of(ur) {
+        guard let updated = ur else |e| {
             return err(e);
         }
         if len(updated) == 0 {
@@ -229,7 +229,7 @@ fn tick_tx(c: pg.Conn, t: TickArg) -> result[service.TickReport, str] {
             } else {
                 er = emit(c, "season.closing", season_event(s, domain.closing()), d);
             }
-            guard let _e = er else let e = err_of(er) {
+            guard let _e = er else |e| {
                 return err(e);
             }
         }
@@ -241,13 +241,13 @@ fn tick_tx(c: pg.Conn, t: TickArg) -> result[service.TickReport, str] {
         "and not exists (select 1 from holds h where h.season_id = s.id and h.status = 'open') " +
         "returning s.id::text as id, s.ordinal, s.starts_at, s.ends_at, s.status",
         [pg.arg_time(t.now)], d);
-    guard let closings = cr else let e = err_of(cr) {
+    guard let closings = cr else |e| {
         return err(e);
     }
     for row in closings {
         push(closed, row.ordinal);
         let er = emit(c, "season.closed", season_event(to_season(row), domain.closed()), d);
-        guard let _e = er else let e = err_of(er) {
+        guard let _e = er else |e| {
             return err(e);
         }
     }
@@ -260,12 +260,12 @@ fn tick_tx(c: pg.Conn, t: TickArg) -> result[service.TickReport, str] {
         "and not exists (select 1 from settlement_jobs j join markets m on m.id = j.market_id where m.season_id = s.id and j.done = false) " +
         "returning s.id::text as id, s.ordinal, s.starts_at, s.ends_at, s.status",
         [pg.arg_time(t.now)], d);
-    guard let finals = fr else let e = err_of(fr) {
+    guard let finals = fr else |e| {
         return err(e);
     }
     for row in finals {
         let er = emit(c, "season.finalized", season_event(to_season(row), domain.finalized()), d);
-        guard let _e = er else let e = err_of(er) {
+        guard let _e = er else |e| {
             return err(e);
         }
     }
@@ -273,7 +273,7 @@ fn tick_tx(c: pg.Conn, t: TickArg) -> result[service.TickReport, str] {
     let gr: result[[SeasonIdRow], str] = zokor.conn_query_all(c,
         "select g.season_id::text as season_id from grant_runs g join seasons s on s.id = g.season_id " +
         "where s.status = 'ACTIVE' and g.finished_at is null", none_args, d);
-    guard let runs = gr else let e = err_of(gr) {
+    guard let runs = gr else |e| {
         return err(e);
     }
     let rollover = "";

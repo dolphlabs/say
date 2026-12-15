@@ -143,12 +143,12 @@ fn get_portfolio_summary(c: zokor.Ctx[app.App]) -> http.Response {
     }
 
     let stats_res = app.get_portfolio_market_stats(c.state);
-    guard let stats_map = stats_res else let e = err_of(stats_res) {
+    guard let stats_map = stats_res else |e| {
         c.state.settings.server.logger.error("portfolio", "summary prices: " + e);
         return zokor.respond(c.errors, "UNAVAILABLE", c.request_id);
     }
     let r = portfolio.get_summary(c.state.portfolio, account_id, ordinal, stats_map);
-    guard let summary = r else let e = err_of(r) {
+    guard let summary = r else |e| {
         if e == "SEASON_NOT_FOUND" {
             return zokor.respond(c.errors, "SEASON_NOT_FOUND", c.request_id);
         }
@@ -167,12 +167,12 @@ fn get_positions_handler(c: zokor.Ctx[app.App]) -> http.Response {
     }
 
     let stats_res = app.get_portfolio_market_stats(c.state);
-    guard let stats_map = stats_res else let e = err_of(stats_res) {
+    guard let stats_map = stats_res else |e| {
         c.state.settings.server.logger.error("portfolio", "positions prices: " + e);
         return zokor.respond(c.errors, "UNAVAILABLE", c.request_id);
     }
     let r = portfolio.get_positions(c.state.portfolio, account_id, ordinal, stats_map);
-    guard let positions = r else let e = err_of(r) {
+    guard let positions = r else |e| {
         if e == "SEASON_NOT_FOUND" {
             return zokor.respond(c.errors, "SEASON_NOT_FOUND", c.request_id);
         }
@@ -195,7 +195,7 @@ fn get_results_handler(c: zokor.Ctx[app.App]) -> http.Response {
     }
 
     let r = portfolio.get_results(c.state.portfolio, account_id, ordinal);
-    guard let results = r else let e = err_of(r) {
+    guard let results = r else |e| {
         if e == "SEASON_NOT_FOUND" {
             return zokor.respond(c.errors, "SEASON_NOT_FOUND", c.request_id);
         }

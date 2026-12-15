@@ -58,7 +58,7 @@ fn query_audit_handler(c: zokor.Ctx[app.App]) -> http.Response {
     };
 
     let res = audit_svc.get_audit_log(c.state.audit, filter);
-    guard let page = res else let e = err_of(res) {
+    guard let page = res else |e| {
         c.state.settings.server.logger.error("audit", "query failed: " + e);
         return zokor.respond(c.errors, "audit.unavailable", c.request_id);
     }
@@ -105,7 +105,7 @@ fn export_audit_handler(c: zokor.Ctx[app.App]) -> http.Response {
     };
 
     let res = audit_svc.export_audit_csv(c.state.audit, account_id, filter, base_url);
-    guard let job = res else let e = err_of(res) {
+    guard let job = res else |e| {
         c.state.settings.server.logger.error("audit", "export failed: " + e);
         return zokor.respond(c.errors, "audit.unavailable", c.request_id);
     }
@@ -125,7 +125,7 @@ fn download_export_handler(c: zokor.Ctx[app.App]) -> http.Response {
 
     let export_id = c.param("id");
     let res = audit_svc.download_csv(c.state.audit, export_id);
-    guard let opt_csv = res else let e = err_of(res) {
+    guard let opt_csv = res else |e| {
         c.state.settings.server.logger.error("audit", "download failed: " + e);
         return zokor.respond(c.errors, "audit.unavailable", c.request_id);
     }

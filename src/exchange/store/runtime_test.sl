@@ -15,14 +15,14 @@ fn runtime_fund_tx(conn: pg.Conn,arg: RuntimeFund) -> result[bool,str] {
     ledger.journal_entry(rows,"user",arg.account,"SEDI","free",arg.amount,"");
     ledger.journal_append(batch,rows,"fixture:"+arg.account,"ADJUSTMENT",arg.rig.season,"","test",arg.account);
     let posted=ledger_store.post_many_encoded(conn,batch.transactions,schema_deadline());
-    guard let _posted=posted else let e=err_of(posted) { return err(e); }
+    guard let _posted=posted else |e| { return err(e); }
     return ok(true);
 }
 
 fn runtime_account(r: SchemaRig,amount: int) -> str {
     let id=schema_text(r.owner,"insert into accounts(username,status) values(gen_random_uuid()::text,'ACTIVE') returning id::text as value",[]);
     let funded=zokor.transaction(r.app,RuntimeFund { rig:r,account:id,amount:amount },runtime_fund_tx,schema_deadline());
-    guard let _funded=funded else let e=err_of(funded) { panic(e); }
+    guard let _funded=funded else |e| { panic(e); }
     return id;
 }
 
@@ -51,34 +51,34 @@ fn runtime_request(r: SchemaRig,account: str,outcome: str,side: str,price: int,q
     let prepared=service.prepare_admission(intent,service.Normalized {
         limit:price,qty:qty,tif:"GTC",estimated_principal:none,view_seq:none,protection_limit:none
     },"user","",schema_uuid(r),schema_uuid(r),schema_uuid(r),0);
-    guard let request=prepared else let e=err_of(prepared) { panic(e); }
+    guard let request=prepared else |e| { panic(e); }
     return request;
 }
 
 fn runtime_admit(r: SchemaRig,request: service.AdmissionRequest) -> service.AdmissionReceipt {
     let admitted=service.admit_order(order_admission_store(new_postgres(r.app,10000000000)),request);
-    guard let receipt=admitted else let e=err_of(admitted) { panic(e); }
+    guard let receipt=admitted else |e| { panic(e); }
     return receipt;
 }
 
 fn runtime_actor(r: SchemaRig) -> service.Actor[Postgres] {
     let postgres=new_postgres(r.app,10000000000);
     let restored=service.recover_book(recovery_store(postgres),r.market,4);
-    guard let book=restored else let e=err_of(restored) { panic(e); }
+    guard let book=restored else |e| { panic(e); }
     let workspace=core.new_workspace(&book,4);
     let created=service.new_actor(actor_writer(postgres),book,workspace,r.node,1);
-    guard let actor=created else let e=err_of(created) { panic(e); }
+    guard let actor=created else |e| { panic(e); }
     return actor;
 }
 
 fn runtime_drain(r: SchemaRig,actor: service.Actor[Postgres]) -> [service.Record] {
     let queue=service.new_queue(command_queue(new_postgres(r.app,10000000000)));
     let loaded=service.load_pending(queue,r.market,0,64);
-    guard let batch=loaded else let e=err_of(loaded) { panic(e); }
+    guard let batch=loaded else |e| { panic(e); }
     let records:[service.Record]=[];
     for command in batch.commands {
         let processed=service.process_one(actor,command);
-        guard let record=processed else let e=err_of(processed) { panic(e); }
+        guard let record=processed else |e| { panic(e); }
         push(records,record);
     }
     return records;
@@ -113,14 +113,14 @@ fn test_runtime_posts_all_four_modes_and_recovers_nonzero_supply() {
     assert(len(merge.fills)==1 && merge.fills[0].mode=="MERGE");
     assert(actor.book.pairs==2);
     let recovered=service.recover_book(recovery_store(new_postgres(r.app,10000000000)),r.market,1);
-    guard let book=recovered else let e=err_of(recovered) { panic(e); }
+    guard let book=recovered else |e| { panic(e); }
     assert(book.pairs==2 && book.last_seq==8);
     assert(core.snapshot(&book).state_hash==core.snapshot(&actor.book).state_hash);
     assert(schema_int(r.owner,"select sum(qty)::bigint as value from positions where market_id=$1::uuid and outcome='YES'",[pg.arg_text(r.market)])==2);
     assert(schema_int(r.owner,"select sum(qty)::bigint as value from positions where market_id=$1::uuid and outcome='NO'",[pg.arg_text(r.market)])==2);
     let lst=ledger_store.ledger_store(ledger_store.new_postgres(r.app,none,10000000000,50000000));
     let reconciled=lst.recon_run(lst.context,true);
-    guard let found=reconciled else let e=err_of(reconciled) { panic(e); }
+    guard let found=reconciled else |e| { panic(e); }
     guard let run=found else { panic("missing full reconciliation"); }
     assert(run.ok ?? false,inspect(run.checks));
     schema_close(r);
@@ -140,13 +140,13 @@ fn test_runtime_retries_keep_one_hold_and_cancellation_releases_it() {
     let _placed=runtime_drain(r,actor);
     let queue=service.new_queue(command_queue(new_postgres(r.app,10000000000)));
     let cancelled=service.enqueue_cancel_owned(queue,first.order_id,a,schema_uuid(r));
-    guard let cancel=cancelled else let e=err_of(cancelled) { panic(e); }
+    guard let cancel=cancelled else |e| { panic(e); }
     let records=runtime_drain(r,actor);
     assert(len(records)==1 && len(records[0].postings)==1);
     assert(schema_int(r.owner,"select count(*)::bigint as value from holds where status='open'",[])==0);
     assert(schema_int(r.owner,"select free_units as value from wallets where owner_id=$1 and asset_key='SEDI'",[pg.arg_text(a)])==427);
     let repeat=service.enqueue_cancel_owned(queue,first.order_id,a,schema_uuid(r));
-    guard let repeated=repeat else let e=err_of(repeat) { panic(e); }
+    guard let repeated=repeat else |e| { panic(e); }
     assert(repeated.existing && repeated.command_ref==cancel.command_ref);
     schema_exec(r.owner,"update markets set status='CLOSED' where id=$1::uuid",[pg.arg_text(r.market)]);
     let closed_retry=runtime_admit(r,request);
@@ -164,7 +164,7 @@ fn test_runtime_season_close_rejects_pending_and_releases_resting_holds() {
     schema_exec(r.owner,"update seasons set status='CLOSING' where id=$1::uuid",[pg.arg_text(r.season)]);
     let queue=service.new_queue(command_queue(new_postgres(r.app,10000000000)));
     let synced=service.sync_lifecycle(queue,r.market);
-    guard let pending=synced else let e=err_of(synced) { panic(e); }
+    guard let pending=synced else |e| { panic(e); }
     assert(pending==2);
     let records=runtime_drain(r,actor);
     assert(len(records)==2 && records[0].command_kind=="RejectPlace" && records[1].command_kind=="Close");
@@ -172,7 +172,7 @@ fn test_runtime_season_close_rejects_pending_and_releases_resting_holds() {
     assert(schema_int(r.owner,"select count(*)::bigint as value from holds where status='open'",[])==0);
     assert(schema_int(r.owner,"select count(*)::bigint as value from market_queue_claims where released_at is null",[])==0);
     let recovered=service.recover_book(recovery_store(new_postgres(r.app,10000000000)),r.market,1);
-    guard let book=recovered else let e=err_of(recovered) { panic(e); }
+    guard let book=recovered else |e| { panic(e); }
     assert(book.mode=="CLOSED" && book.last_seq==3);
     schema_close(r);
 }
@@ -192,7 +192,7 @@ fn test_runtime_concurrent_identical_admissions_reserve_exactly_once() {
     for i in 0..20 { push(workers,spawn runtime_attempt(r,request)); }
     for worker in workers {
         let joined=join_wait(worker);
-        guard let id=joined else let e=err_of(joined) { panic(e); }
+        guard let id=joined else |e| { panic(e); }
         assert(id==request.order_id,id);
     }
     assert(schema_int(r.owner,"select count(*)::bigint as value from holds",[])==1);
@@ -210,27 +210,27 @@ fn test_runtime_takeover_verifies_new_epoch_before_draining_admitted_work() {
     let successor=schema_uuid(r);
     let ownership=service.new_ownership(ownership_store(new_postgres(r.app,10000000000)));
     let registered=service.register_node(ownership,successor,"successor",30);
-    guard let _registered=registered else let e=err_of(registered) { panic(e); }
+    guard let _registered=registered else |e| { panic(e); }
     let released=service.release(ownership,r.market,r.node,1);
-    guard let _released=released else let e=err_of(released) { panic(e); }
+    guard let _released=released else |e| { panic(e); }
     let claimed=service.acquire(ownership,r.market,successor,30);
-    guard let claim=claimed else let e=err_of(claimed) { panic(e); }
+    guard let claim=claimed else |e| { panic(e); }
     assert(claim.acquired && claim.epoch==2);
     let postgres=new_postgres(r.app,10000000000);
     let restored=service.recover_book(recovery_store(postgres),r.market,4);
-    guard let book=restored else let e=err_of(restored) { panic(e); }
+    guard let book=restored else |e| { panic(e); }
     let workspace=core.new_workspace(&book,4);
     let created=service.new_actor(actor_writer(postgres),book,workspace,successor,2);
-    guard let actor=created else let e=err_of(created) { panic(e); }
+    guard let actor=created else |e| { panic(e); }
     let captured=service.snapshot_write(actor);
-    guard let checkpoint=captured else let e=err_of(captured) { panic(e); }
+    guard let checkpoint=captured else |e| { panic(e); }
     let verified=st_verify_epoch(postgres,checkpoint,2,2);
-    guard let book_seq=verified else let e=err_of(verified) { panic(e); }
+    guard let book_seq=verified else |e| { panic(e); }
     assert(book_seq==0);
     let records=runtime_drain(r,actor);
     assert(len(records)==1 && records[0].decision=="ACCEPTED");
     let ready=service.mark_ready(ownership,r.market,successor,2);
-    guard let is_ready=ready else let e=err_of(ready) { panic(e); }
+    guard let is_ready=ready else |e| { panic(e); }
     assert(is_ready);
     schema_close(r);
 }

@@ -34,7 +34,7 @@ fn cancel_all_orders(c: zokor.Ctx[app.App]) -> http.Response {
     if let response = order_rate_limit(c) { return response; }
     let cancel_result = exchange.enqueue_cancel_all(c.state.command_queue, market_id,
         c.local("account_id"), app.new_uuid());
-    guard let receipt = cancel_result else let e = err_of(cancel_result) {
+    guard let receipt = cancel_result else |e| {
         if e == "QUEUE_FULL" { return fail(c, "QUEUE_FULL"); }
         c.state.settings.server.logger.warn("exchange", "cancel all enqueue failed: " + e);
         return fail(c, "UNAVAILABLE");
@@ -52,7 +52,7 @@ fn cancel_order(c: zokor.Ctx[app.App]) -> http.Response {
     if let response=order_rate_limit(c) { return response; }
     let cancel_result=exchange.enqueue_cancel_owned(c.state.command_queue,c.param("id"),
         c.local("account_id"),app.new_uuid());
-    guard let receipt=cancel_result else let e=err_of(cancel_result) {
+    guard let receipt=cancel_result else |e| {
         if e=="ORDER_NOT_FOUND" { return fail(c,"ORDER_NOT_FOUND"); }
         if e=="ORDER_NOT_OPEN" { return fail(c,"ORDER_NOT_OPEN"); }
         if e=="QUEUE_FULL" { return fail(c,"QUEUE_FULL"); }
@@ -129,7 +129,7 @@ fn order_json(order: exchange.ReadOrder) -> zokor.Json {
 
 fn get_order(c: zokor.Ctx[app.App]) -> http.Response {
     let found=exchange.read_order(c.state.exchange_reads,c.local("account_id"),c.param("id"));
-    guard let optional=found else let e=err_of(found) {
+    guard let optional=found else |e| {
         if e=="INVALID_READ_REQUEST" { return fail(c,"BAD_REQUEST"); }
         c.state.settings.server.logger.warn("exchange","private order read failed: "+e);
         return fail(c,"UNAVAILABLE");
@@ -158,7 +158,7 @@ fn my_orders(c: zokor.Ctx[app.App]) -> http.Response {
         after_id=values[3];
     }
     let read=exchange.read_orders(c.state.exchange_reads,c.local("account_id"),market_id,status,after_id,limit);
-    guard let page=read else let e=err_of(read) {
+    guard let page=read else |e| {
         if e=="INVALID_READ_REQUEST" { return fail(c,"BAD_REQUEST"); }
         c.state.settings.server.logger.warn("exchange","private orders read failed: "+e);
         return fail(c,"UNAVAILABLE");
@@ -181,7 +181,7 @@ fn public_market(c: zokor.Ctx[app.App]) -> result[bool,str] {
 
 fn trades(c: zokor.Ctx[app.App]) -> http.Response {
     let public=public_market(c);
-    guard let visible=public else let e=err_of(public) {
+    guard let visible=public else |e| {
         c.state.settings.server.logger.warn("exchange","public market lookup failed: "+e);
         return fail(c,"UNAVAILABLE");
     }
@@ -202,7 +202,7 @@ fn trades(c: zokor.Ctx[app.App]) -> http.Response {
         if before_seq<1 || before_index<0 { return fail(c,"BAD_REQUEST"); }
     }
     let read=exchange.read_trades(c.state.exchange_reads,c.param("id"),before_seq,before_index,limit);
-    guard let page=read else let e=err_of(read) {
+    guard let page=read else |e| {
         if e=="INVALID_READ_REQUEST" { return fail(c,"BAD_REQUEST"); }
         c.state.settings.server.logger.warn("exchange","public trades read failed: "+e);
         return fail(c,"UNAVAILABLE");
@@ -225,7 +225,7 @@ fn trades(c: zokor.Ctx[app.App]) -> http.Response {
 
 fn history(c: zokor.Ctx[app.App]) -> http.Response {
     let public=public_market(c);
-    guard let visible=public else let e=err_of(public) {
+    guard let visible=public else |e| {
         c.state.settings.server.logger.warn("exchange","public market lookup failed: "+e);
         return fail(c,"UNAVAILABLE");
     }
@@ -243,7 +243,7 @@ fn history(c: zokor.Ctx[app.App]) -> http.Response {
     if bucket_seconds<60 { bucket_seconds=60; }
     bucket_seconds=(bucket_seconds/60)*60;
     let loaded=exchange.read_history(c.state.exchange_reads,c.param("id"),range_seconds,bucket_seconds);
-    guard let candles=loaded else let e=err_of(loaded) {
+    guard let candles=loaded else |e| {
         if e=="INVALID_READ_REQUEST" { return fail(c,"BAD_REQUEST"); }
         c.state.settings.server.logger.warn("exchange","public history read failed: "+e);
         return fail(c,"UNAVAILABLE");
@@ -327,32 +327,32 @@ fn place_order(c: zokor.Ctx[app.App]) -> http.Response {
     }
     let intent_hash=exchange.intent_hash(intent);
     let lookup=exchange.lookup_idempotency(c.state.order_admission,intent.account_id,key,intent_hash);
-    guard let previous=lookup else let e=err_of(lookup) {
+    guard let previous=lookup else |e| {
         if e=="IDEMPOTENCY_CONFLICT" { return fail(c,e); }
         c.state.settings.server.logger.warn("exchange","idempotency lookup failed: "+e);
         return fail(c,"UNAVAILABLE");
     }
     if let receipt=previous { return admission_response(c,receipt); }
     let policy_result=app.exchange_policy(c.state,market_id);
-    guard let policy=policy_result else let e=err_of(policy_result) {
+    guard let policy=policy_result else |e| {
         c.state.settings.server.logger.warn("exchange","market policy lookup failed: "+e);
         if e=="MARKET_NOT_FOUND" { return fail(c,"NOT_FOUND"); }
         return fail(c,"UNAVAILABLE");
     }
     let view_result=app.runtime_view(c.state,market_id);
-    guard let optional_view=view_result else let e=err_of(view_result) {
+    guard let optional_view=view_result else |e| {
         c.state.settings.server.logger.error("exchange","local book view unavailable: "+e);
         return fail(c,"MARKET_DEGRADED");
     }
     guard let view=optional_view else { return fail(c,"MARKET_DEGRADED"); }
     let normalized_result=exchange.normalize(intent,policy,view,time.wall()/1000000,c.state.settings.exchange.view_freshness_ms);
-    guard let normalized=normalized_result else let e=err_of(normalized_result) { return validation_failure(c,e); }
+    guard let normalized=normalized_result else |e| { return validation_failure(c,e); }
     let owner_kind="user";
     if c.local("owner_kind")=="bot" { owner_kind="bot"; }
     let request_result=exchange.prepare_admission(intent,normalized,owner_kind,c.local("owner_group"),app.new_uuid(),app.new_uuid(),key,0);
-    guard let request=request_result else let e=err_of(request_result) { return fail(c,e); }
+    guard let request=request_result else |e| { return fail(c,e); }
     let admitted=exchange.admit_order(c.state.order_admission,request);
-    guard let receipt=admitted else let e=err_of(admitted) {
+    guard let receipt=admitted else |e| {
         let journal_error=exchange.admission_failure(e);
         if journal_error.code=="INSUFFICIENT_FUNDS" || journal_error.code=="INSUFFICIENT_SHARES" {
             return zokor.respond_fields(c.errors,journal_error.code,[
@@ -374,13 +374,13 @@ fn place_order(c: zokor.Ctx[app.App]) -> http.Response {
 
 fn book_view(c: zokor.Ctx[app.App]) -> http.Response {
     let public=app.public_market_exists(c.state,c.param("id"));
-    guard let is_public=public else let e=err_of(public) {
+    guard let is_public=public else |e| {
         c.state.settings.server.logger.warn("exchange","public market lookup failed: "+e);
         return fail(c,"UNAVAILABLE");
     }
     if !is_public { return fail(c,"NOT_FOUND"); }
     let result_view=app.runtime_view(c.state,c.param("id"));
-    guard let optional_view=result_view else let e=err_of(result_view) {
+    guard let optional_view=result_view else |e| {
         c.state.settings.server.logger.error("exchange","book view decode failed: "+e);
         return fail(c,"UNAVAILABLE");
     }

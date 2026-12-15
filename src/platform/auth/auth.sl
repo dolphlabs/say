@@ -18,7 +18,7 @@ pub fn session_token(c: zokor.Ctx[app.App]) -> str {
 // Sets the locals account_id and session_hash for the handler.
 pub fn require_session(c: zokor.Ctx[app.App]) -> opt[http.Response] {
     let r = app.authenticate(c.state, session_token(c));
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         c.state.settings.server.logger.error("auth", "session lookup failed: " + e);
         return some(zokor.respond(c.errors, "UNAVAILABLE", c.request_id));
     }
@@ -40,7 +40,7 @@ pub fn optional_session(c: zokor.Ctx[app.App]) -> opt[http.Response] {
         return none;
     }
     let r = app.authenticate(c.state, token);
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         c.state.settings.server.logger.warn("auth", "optional session lookup failed: " + e);
         return none;
     }
@@ -73,7 +73,7 @@ pub fn without_session(resp: http.Response) -> http.Response {
 
 fn require_role(c: zokor.Ctx[app.App], role: str) -> opt[http.Response] {
     let r = app.has_role(c.state, c.local("account_id"), role);
-    guard let allowed = r else let e = err_of(r) {
+    guard let allowed = r else |e| {
         c.state.settings.server.logger.error("auth", "role lookup failed: " + e);
         return some(zokor.respond(c.errors, "UNAVAILABLE", c.request_id));
     }

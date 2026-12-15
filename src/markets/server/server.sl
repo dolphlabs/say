@@ -41,7 +41,7 @@ pub fn mount(r: zokor.Router[app.App]) -> int {
 
 fn command(c: zokor.Ctx[app.App],action: str) -> http.Response {
     let dr: result[Input,http.Response]=zokor.dto(c);
-    guard let body=dr else let bad=err_of(dr) { return bad; }
+    guard let body=dr else |bad| { return bad; }
     let jr=c.json_body();
     guard let raw=jr else { return zokor.respond(c.errors,"BAD_REQUEST",c.request_id); }
     if action=="clarify" {
@@ -50,11 +50,11 @@ fn command(c: zokor.Ctx[app.App],action: str) -> http.Response {
         }
     }
     let pr=patch_of(body,raw);
-    guard let patch=pr else let field=err_of(pr) {
+    guard let patch=pr else |field| {
         return zokor.respond_fields(c.errors,"BAD_REQUEST",[zokor.field(field,"Use an RFC3339 timestamp.")],c.request_id);
     }
     let r=markets.mutate(c.state.markets,c.local("account_id"),action,c.param("id"),body.version ?? 0,patch,body.reason ?? "");
-    guard let m=r else let f=err_of(r) { return failure(c,f); }
+    guard let m=r else |f| { return failure(c,f); }
     if action=="create" { return zokor.created(market_json(m).render(),"/v1/admin/markets/"+m.id); }
     return zokor.no_store(zokor.ok_json(market_json(m).render()));
 }
@@ -78,8 +78,8 @@ fn resume_market(c: zokor.Ctx[app.App]) -> http.Response { return command(c,"res
 fn clarify_market(c: zokor.Ctx[app.App]) -> http.Response { return command(c,"clarify"); }
 
 fn season_choices(c: zokor.Ctx[app.App]) -> http.Response {
-    let actor=caller(c); guard let _actor=actor else let response=err_of(actor) { return response; }
-    let loaded=markets.snapshot(c.state.markets); guard let data=loaded else let f=err_of(loaded) { return failure(c,f); }
+    let actor=caller(c); guard let _actor=actor else |response| { return response; }
+    let loaded=markets.snapshot(c.state.markets); guard let data=loaded else |f| { return failure(c,f); }
     let items=zokor.jarr();
     for season in data.seasons {
         if season.status!="ACTIVE" && season.status!="SCHEDULED" { continue; }

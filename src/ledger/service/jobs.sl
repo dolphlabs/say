@@ -10,7 +10,7 @@ pub fn lock_aggregate() -> int { return 7310004; }
 fn lease[C](l: Ledger[C], key: int) -> opt[int] {
     let f = l.store.lease_try;
     let r = f(l.store.context, key);
-    guard let got = r else let e = err_of(r) {
+    guard let got = r else |e| {
         signal(l, "warn", "ledger.lease_failed", 0, "advisory lock " + to_str(key) + ": " + e);
         return none;
     }
@@ -52,7 +52,7 @@ pub fn season_tick[C](l: Ledger[C], now: timez.Time) -> int {
     }
     let open = l.store.open_seasons;
     let sr = open(l.store.context);
-    guard let seasons = sr else let e = err_of(sr) {
+    guard let seasons = sr else |e| {
         signal(l, "warn", "season.read_failed", 0, e);
         return l.cfg.tick_cap_ns;
     }
@@ -177,7 +177,7 @@ pub fn run_rollover[C](l: Ledger[C], season_id: str) -> int {
     }
     let rf = l.store.grant_run;
     let rr = rf(l.store.context, season_id);
-    guard let run = rr else let e = err_of(rr) {
+    guard let run = rr else |e| {
         unlease(l, lease_id);
         signal(l, "critical", "grants.failed", 0, "grant run for " + season_id + ": " + e);
         return 0;
@@ -206,7 +206,7 @@ pub fn run_rollover[C](l: Ledger[C], season_id: str) -> int {
     let eligible = l.store.eligible_after;
     while len(f.halt) == 0 && len(f.error) == 0 {
         let er = eligible(l.store.context, cursor, l.cfg.chunk_size);
-        guard let ids = er else let e = err_of(er) {
+        guard let ids = er else |e| {
             f.error = e;
             break;
         }
@@ -232,7 +232,7 @@ pub fn run_rollover[C](l: Ledger[C], season_id: str) -> int {
     let done_r = fr(l.store.context, season_id, f.halt);
     unlease(l, lease_id);
     kick_outbox(l);
-    guard let summary = done_r else let e = err_of(done_r) {
+    guard let summary = done_r else |e| {
         signal(l, "critical", "grants.failed", 0, "rollover for " + season_id + " could not finish: " + e);
         return 0;
     }
@@ -273,7 +273,7 @@ pub fn recon_pass[C](l: Ledger[C], now: timez.Time) -> opt[ReconRun] {
     let run_f = l.store.recon_run;
     let r = run_f(l.store.context, full);
     unlease(l, id);
-    guard let found = r else let e = err_of(r) {
+    guard let found = r else |e| {
         signal(l, "critical", "reconciliation.error", 0, "balance check could not run: " + e);
         return none;
     }
@@ -310,7 +310,7 @@ pub fn aggregate_pass[C](l: Ledger[C]) -> int {
     let f = l.store.aggregate;
     let r = f(l.store.context);
     unlease(l, id);
-    guard let n = r else let e = err_of(r) {
+    guard let n = r else |e| {
         signal(l, "warn", "aggregate.failed", 0, e);
         return 0;
     }

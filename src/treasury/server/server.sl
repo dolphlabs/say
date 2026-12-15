@@ -48,7 +48,7 @@ fn get_summary_handler(c: zokor.Ctx[app.App]) -> http.Response {
     }
     let season_id = c.query("season");
     let res = treasury_svc.get_summary(c.state.treasury, season_id);
-    guard let sum = res else let e = err_of(res) {
+    guard let sum = res else |e| {
         c.state.settings.server.logger.error("treasury", "summary failed: " + e);
         return zokor.respond(c.errors, "treasury.unavailable", c.request_id);
     }
@@ -60,7 +60,7 @@ fn list_bots_handler(c: zokor.Ctx[app.App]) -> http.Response {
         return zokor.respond(c.errors, "treasury.forbidden", c.request_id);
     }
     let res = treasury_svc.list_bots(c.state.treasury);
-    guard let bots = res else let e = err_of(res) {
+    guard let bots = res else |e| {
         c.state.settings.server.logger.error("treasury", "list bots failed: " + e);
         return zokor.respond(c.errors, "treasury.unavailable", c.request_id);
     }
@@ -79,7 +79,7 @@ fn list_decisions_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let market_id = c.param("market_id");
     let limit = c.query_int("limit", 50);
     let res = treasury_svc.list_decisions(c.state.treasury, bot_id, market_id, limit);
-    guard let decs = res else let e = err_of(res) {
+    guard let decs = res else |e| {
         c.state.settings.server.logger.error("treasury", "list decisions failed: " + e);
         return zokor.respond(c.errors, "treasury.unavailable", c.request_id);
     }
@@ -102,7 +102,7 @@ fn pause_bot_handler(c: zokor.Ctx[app.App]) -> http.Response {
         if len(body.reason) > 0 { reason = body.reason; }
     }
     let res = treasury_svc.pause_bot(c.state.treasury, c.state.bot_orders, bot_id, market_id, reason);
-    guard let _ok = res else let e = err_of(res) {
+    guard let _ok = res else |e| {
         return pause_failure(c, "pause bot", e);
     }
     return zokor.ok_json("{\"ok\":true}");
@@ -120,7 +120,7 @@ fn resume_bot_handler(c: zokor.Ctx[app.App]) -> http.Response {
         if len(body.reason) > 0 { reason = body.reason; }
     }
     let res = treasury_svc.resume_bot(c.state.treasury, bot_id, market_id, reason);
-    guard let _ok = res else let e = err_of(res) {
+    guard let _ok = res else |e| {
         return pause_failure(c, "resume bot", e);
     }
     return zokor.ok_json("{\"ok\":true}");
@@ -136,7 +136,7 @@ fn pause_all_handler(c: zokor.Ctx[app.App]) -> http.Response {
         if len(body.reason) > 0 { reason = body.reason; }
     }
     let res = treasury_svc.pause_all_bots(c.state.treasury, c.state.bot_orders, reason);
-    guard let _ok = res else let e = err_of(res) {
+    guard let _ok = res else |e| {
         return pause_failure(c, "pause all", e);
     }
     return zokor.ok_json("{\"ok\":true}");
@@ -163,7 +163,7 @@ fn resume_all_handler(c: zokor.Ctx[app.App]) -> http.Response {
         if len(body.reason) > 0 { reason = body.reason; }
     }
     let res = treasury_svc.resume_all_bots(c.state.treasury, reason);
-    guard let _ok = res else let e = err_of(res) {
+    guard let _ok = res else |e| {
         c.state.settings.server.logger.error("treasury", "resume all failed: " + e);
         return zokor.respond(c.errors, "treasury.unavailable", c.request_id);
     }
@@ -177,7 +177,7 @@ fn patch_params_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let bot_id = c.param("bot_id");
     let market_id = c.param("market_id");
     let dr: result[PatchParamsRequestDto, http.Response] = zokor.dto(c);
-    guard let body = dr else let bad = err_of(dr) {
+    guard let body = dr else |bad| {
         return bad;
     }
     let bp = body.params;
@@ -195,7 +195,7 @@ fn patch_params_handler(c: zokor.Ctx[app.App]) -> http.Response {
         max_open_orders: bp.max_open_orders
     };
     let res = treasury_svc.patch_params(c.state.treasury, bot_id, market_id, params, c.local("account_id"), body.version);
-    guard let new_ver = res else let e = err_of(res) {
+    guard let new_ver = res else |e| {
         return zokor.respond(c.errors, "treasury.bad_request", c.request_id);
     }
     return zokor.ok_json("{\"version\":" + to_str(new_ver) + "}");
@@ -208,11 +208,11 @@ fn topup_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let bot_id = c.param("bot_id");
     let market_id = c.param("market_id");
     let dr: result[TopupDto, http.Response] = zokor.dto(c);
-    guard let body = dr else let bad = err_of(dr) {
+    guard let body = dr else |bad| {
         return bad;
     }
     let res = treasury_svc.topup_budget(c.state.treasury, bot_id, market_id, body.amount, c.local("account_id"), body.reason);
-    guard let req = res else let e = err_of(res) {
+    guard let req = res else |e| {
         return funding_failure(c, "top-up", e);
     }
     return zokor.accepted(funding_json(req, "topup_id").render());
@@ -234,11 +234,11 @@ fn season_budget_handler(c: zokor.Ctx[app.App]) -> http.Response {
         return zokor.respond(c.errors, "treasury.forbidden", c.request_id);
     }
     let dr: result[SeasonBudgetDto, http.Response] = zokor.dto(c);
-    guard let body = dr else let bad = err_of(dr) {
+    guard let body = dr else |bad| {
         return bad;
     }
     let res = treasury_svc.propose_season_budget(c.state.treasury, body.season, body.amount, c.local("account_id"), body.reason);
-    guard let req = res else let e = err_of(res) {
+    guard let req = res else |e| {
         return funding_failure(c, "season budget", e);
     }
     return zokor.accepted(funding_json(req, "budget_id").render());
@@ -246,7 +246,7 @@ fn season_budget_handler(c: zokor.Ctx[app.App]) -> http.Response {
 
 fn heartbeat_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let dr: result[HeartbeatDto, http.Response] = zokor.dto(c);
-    guard let body = dr else let bad = err_of(dr) {
+    guard let body = dr else |bad| {
         return bad;
     }
     let payload = domain.HeartbeatPayload {
@@ -260,7 +260,7 @@ fn heartbeat_handler(c: zokor.Ctx[app.App]) -> http.Response {
         spread_ticks: body.spread_ticks
     };
     let res = treasury_svc.record_heartbeat(c.state.treasury, payload);
-    guard let d = res else let e = err_of(res) {
+    guard let d = res else |e| {
         if e == "INVALID_HEARTBEAT" {
             return zokor.respond(c.errors, "treasury.bad_request", c.request_id);
         }

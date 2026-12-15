@@ -18,7 +18,7 @@ gc struct Player { id: str, cookie: str }
 
 fn text_query(database: db.Db,sql: str,args: [str]) -> str {
     let r=db.one_text(database,sql,args,until_of(time.mono()+30000000000));
-    guard let value=r else let e=err_of(r) { panic(e); }
+    guard let value=r else |e| { panic(e); }
     return value;
 }
 
@@ -31,16 +31,16 @@ fn http_rig() -> opt[HttpRig] {
     let opened=db.open(zokor.config_from_values(cfg)); guard let owner=opened else { panic("owner"); }
     let loaded=zokor.load_migrations("migrations",zokor.migration_limits()); guard let files=loaded else { panic("migrations"); }
     let migrated=zokor.migrate(owner.pool,files,until_of(time.mono()+30000000000));
-    guard let migrated_count=migrated else let e=err_of(migrated) { panic(e); }
+    guard let migrated_count=migrated else |e| { panic(e); }
     cfg["DATABASE_URL"]=app_url;
     let settings=config.settings_from(zokor.config_from_values(cfg));
     let opened_app=db.open(zokor.config_from_values(cfg)); guard let d=opened_app else { panic("app"); }
     let built=app.for_tests(settings,d,cache.in_memory(),email.in_memory());
-    guard let state=built else let e=err_of(built) { panic(e); }
+    guard let state=built else |e| { panic(e); }
     let tick=state.ledger.store.tick;
     let stepped=tick(state.ledger.store.context,state.ledger.clock.now(),settings.ledger.season_anchor);
-    guard let season_steps=stepped else let e=err_of(stepped) { panic(e); }
-    let warmed=markets.refresh(state.markets); guard let initial_generation=warmed else let f=err_of(warmed) { panic(f); }
+    guard let season_steps=stepped else |e| { panic(e); }
+    let warmed=markets.refresh(state.markets); guard let initial_generation=warmed else |f| { panic(f); }
     let router=zokor.new_router(state); web.register_common(router.errors); mount(router);
     return some(HttpRig { router:router,state:state,owner:owner });
 }

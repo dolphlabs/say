@@ -56,7 +56,7 @@ fn list_approvals_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let kind_filter = c.query("kind");
 
     let list_res = service.list_inbox(c.state.approvals, status_filter, kind_filter);
-    guard let items = list_res else let e = err_of(list_res) {
+    guard let items = list_res else |e| {
         c.state.settings.server.logger.error("approvals", "list_inbox: " + e);
         return zokor.respond(c.errors, "approvals.unavailable", c.request_id);
     }
@@ -111,10 +111,10 @@ fn approve_handler(c: zokor.Ctx[app.App]) -> http.Response {
     }
 
     let dr: result[DecisionDto, http.Response] = zokor.dto(c);
-    guard let body = dr else let bad = err_of(dr) { return bad; }
+    guard let body = dr else |bad| { return bad; }
 
     let load_res = service.load_by_id(c.state.approvals, approval_id);
-    guard let opt_req = load_res else let e = err_of(load_res) {
+    guard let opt_req = load_res else |e| {
         return zokor.respond(c.errors, "approvals.unavailable", c.request_id);
     }
 
@@ -139,7 +139,7 @@ fn approve_handler(c: zokor.Ctx[app.App]) -> http.Response {
     if let n = body.note { note = n; }
 
     let dec_res = service.decide(c.state.approvals, req, account_id, "approved", note, now_ms);
-    guard let _ok = dec_res else let e = err_of(dec_res) {
+    guard let _ok = dec_res else |e| {
         if e == "SELF_APPROVAL_FORBIDDEN" {
             return zokor.respond(c.errors, "approvals.self_approval", c.request_id);
         }
@@ -162,10 +162,10 @@ fn reject_handler(c: zokor.Ctx[app.App]) -> http.Response {
     }
 
     let dr: result[DecisionDto, http.Response] = zokor.dto(c);
-    guard let body = dr else let bad = err_of(dr) { return bad; }
+    guard let body = dr else |bad| { return bad; }
 
     let load_res = service.load_by_id(c.state.approvals, approval_id);
-    guard let opt_req = load_res else let e = err_of(load_res) {
+    guard let opt_req = load_res else |e| {
         return zokor.respond(c.errors, "approvals.unavailable", c.request_id);
     }
 
@@ -190,7 +190,7 @@ fn reject_handler(c: zokor.Ctx[app.App]) -> http.Response {
     if let r = body.reason { reason = r; }
 
     let dec_res = service.decide(c.state.approvals, req, account_id, "rejected", reason, now_ms);
-    guard let _ok = dec_res else let e = err_of(dec_res) {
+    guard let _ok = dec_res else |e| {
         if e == "SELF_APPROVAL_FORBIDDEN" {
             return zokor.respond(c.errors, "approvals.self_approval", c.request_id);
         }

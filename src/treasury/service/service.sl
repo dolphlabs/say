@@ -29,11 +29,11 @@ pub fn list_decisions[C](s: TreasuryService[C], bot_id: str, market_id: str, lim
 
 pub fn pause_bot[C, Q](s: TreasuryService[C], orders: BotOrders[Q], bot_id: str, market_id: str, reason: str) -> result[bool, str] {
     let res = (s.store.set_status)(s.store.context, bot_id, market_id, "PAUSED_MANUAL", reason);
-    guard let _ok = res else let e = err_of(res) {
+    guard let _ok = res else |e| {
         return err(e);
     }
     let pulled = pull_quotes(orders, bot_id, market_id);
-    guard let _n = pulled else let e = err_of(pulled) {
+    guard let _n = pulled else |e| {
         return err(e);
     }
     return ok(true);
@@ -45,18 +45,18 @@ pub fn resume_bot[C](s: TreasuryService[C], bot_id: str, market_id: str, reason:
 
 pub fn pause_all_bots[C, Q](s: TreasuryService[C], orders: BotOrders[Q], reason: str) -> result[bool, str] {
     let res = (s.store.set_all_paused)(s.store.context, true, reason);
-    guard let _ok = res else let e = err_of(res) {
+    guard let _ok = res else |e| {
         return err(e);
     }
     let ids_res = (s.store.bot_ids)(s.store.context);
-    guard let ids = ids_res else let e = err_of(ids_res) {
+    guard let ids = ids_res else |e| {
         return err("CANCEL_FAILED: " + e);
     }
     let failed = 0;
     let first = "";
     for bot_id in ids {
         let pulled = pull_quotes(orders, bot_id, "");
-        guard let _n = pulled else let e = err_of(pulled) {
+        guard let _n = pulled else |e| {
             failed += 1;
             if len(first) == 0 { first = e; }
             continue;
@@ -72,7 +72,7 @@ pub fn pause_all_bots[C, Q](s: TreasuryService[C], orders: BotOrders[Q], reason:
 // leaves the bot quoting everywhere else. "" means all of the bot's markets.
 fn pull_quotes[Q](orders: BotOrders[Q], bot_id: str, only_market: str) -> result[int, str] {
     let open_res = (orders.open_markets)(orders.context, bot_id);
-    guard let open = open_res else let e = err_of(open_res) {
+    guard let open = open_res else |e| {
         return err("CANCEL_FAILED: " + e);
     }
     let cancelled = 0;
@@ -183,11 +183,11 @@ pub fn record_heartbeat[C](s: TreasuryService[C], payload: domain.HeartbeatPaylo
         return err("INVALID_HEARTBEAT");
     }
     let recorded = (s.store.record_heartbeat)(s.store.context, payload);
-    guard let d = recorded else let e = err_of(recorded) {
+    guard let d = recorded else |e| {
         return err(e);
     }
     let params_res = (s.store.get_params)(s.store.context, payload.bot_id, payload.market_id);
-    guard let found = params_res else let e = err_of(params_res) {
+    guard let found = params_res else |e| {
         return err(e);
     }
     if let p = found {

@@ -57,7 +57,7 @@ pub fn unsubscribe[C](
     now_s: int
 ) -> result[int, str] {
     let tok_res = domain.verify_unsubscribe_token(s.secret, token, now_s);
-    guard let tok = tok_res else let e = err_of(tok_res) {
+    guard let tok = tok_res else |e| {
         return err(e);
     }
     return (s.store.unsubscribe_email)(s.store.context, tok.account_id, tok.kind);
@@ -69,7 +69,7 @@ pub fn poll_closing_soon[C](
     s: NotificationService[C]
 ) -> result[int, str] {
     let markets_res = (s.store.find_closing_soon_markets)(s.store.context);
-    guard let markets = markets_res else let e = err_of(markets_res) {
+    guard let markets = markets_res else |e| {
         return err(e);
     }
 
@@ -79,13 +79,13 @@ pub fn poll_closing_soon[C](
     for m in markets {
         let notice = domain.closing_soon_template(m.question, m.close_at_wat);
         let fan = fan_out(s, "closing_soon", m.market_id, notice.title, notice.body, "/markets/" + m.market_id);
-        guard let _n = fan else let e = err_of(fan) {
+        guard let _n = fan else |e| {
             failed += 1;
             if len(first) == 0 { first = m.market_id + ": " + e; }
             continue;
         }
         let mark_res = (s.store.mark_closing_soon_sent)(s.store.context, m.market_id);
-        guard let _m = mark_res else let e = err_of(mark_res) {
+        guard let _m = mark_res else |e| {
             failed += 1;
             if len(first) == 0 { first = m.market_id + ": " + e; }
             continue;
@@ -108,7 +108,7 @@ pub fn fan_out[C](
     link_url: str
 ) -> result[int, str] {
     let job_res = (s.store.create_fanout_job)(s.store.context, kind, subject);
-    guard let job = job_res else let e = err_of(job_res) {
+    guard let job = job_res else |e| {
         return err(e);
     }
     if job.done {
@@ -133,7 +133,7 @@ pub fn process_fanout[C](
 
     while true {
         let recips_res = (s.store.find_job_recipients)(s.store.context, kind, subject, cursor, batch_size);
-        guard let recips = recips_res else let e = err_of(recips_res) {
+        guard let recips = recips_res else |e| {
             return err(e);
         }
 
@@ -170,7 +170,7 @@ pub fn process_fanout[C](
 
         if len(recips) > 0 {
             let write_res = (s.store.write_notification_batch)(s.store.context, job_id, notices, emails, next_cursor);
-            guard let written = write_res else let e = err_of(write_res) {
+            guard let written = write_res else |e| {
                 return err(e);
             }
             total_notified = total_notified + written;
@@ -179,7 +179,7 @@ pub fn process_fanout[C](
 
         if len(recips) < batch_size {
             let done = (s.store.complete_job)(s.store.context, job_id);
-            guard let _d = done else let e = err_of(done) {
+            guard let _d = done else |e| {
                 return err(e);
             }
             break;
@@ -199,7 +199,7 @@ pub gc struct DeliveryReport {
 // until email_max_attempts.
 pub fn deliver_emails[C, M](s: NotificationService[C], m: NoticeSender[M], now_s: int) -> result[DeliveryReport, str] {
     let claimed = (s.store.claim_emails)(s.store.context, 20, 120);
-    guard let due = claimed else let e = err_of(claimed) {
+    guard let due = claimed else |e| {
         return err(e);
     }
     let problems: [str] = [];

@@ -188,7 +188,7 @@ fn run_market_task(a: App,id: str) -> int {
 
 fn run_market(a: App,id: str,epoch: int) -> result[bool,str] {
     let recovered=exchange.recover_book(a.recovery_store,id,128);
-    guard let book=recovered else let e=err_of(recovered) {
+    guard let book=recovered else |e| {
         metrics.add(a.metrics,"exchange_runtime_recovery_failures_total",1);
         if strings.has_prefix(e,"RECOVERY_") {
             let quarantined=a.recovery_store.quarantine(a.recovery_store.context,id,a.node_id,epoch,e);
@@ -200,12 +200,12 @@ fn run_market(a: App,id: str,epoch: int) -> result[bool,str] {
     }
     let workspace=exchange.workspace_for(&book,128);
     let created=exchange.new_actor(a.actor_writer,book,workspace,a.node_id,epoch);
-    guard let actor=created else let e=err_of(created) { return err(e); }
+    guard let actor=created else |e| { return err(e); }
     let captured=exchange.snapshot_write(actor);
-    guard let snapshot=captured else let e=err_of(captured) { return err(e); }
+    guard let snapshot=captured else |e| { return err(e); }
     let verified=a.recovery_store.verify_epoch(a.recovery_store.context,snapshot,
         a.settings.exchange.pending_limit,a.settings.exchange.control_limit);
-    guard let book_seq=verified else let e=err_of(verified) { return err(e); }
+    guard let book_seq=verified else |e| { return err(e); }
     let cursor=0;
     let ready=false;
     let snapshot_seq=actor.book.last_seq;
@@ -215,14 +215,14 @@ fn run_market(a: App,id: str,epoch: int) -> result[bool,str] {
         let lease=runtime_lease(a,id,epoch);
         if lease<=time.wall()/1000000 { return err("OWNER_LEASE_EXPIRED"); }
         let synced=exchange.sync_lifecycle(a.command_queue,id);
-        guard let pending=synced else let e=err_of(synced) { return err(e); }
+        guard let pending=synced else |e| { return err(e); }
         let loaded=exchange.load_pending(a.command_queue,id,cursor,64);
-        guard let batch=loaded else let e=err_of(loaded) { return err(e); }
+        guard let batch=loaded else |e| { return err(e); }
         for command in batch.commands {
             if runtime_lease(a,id,epoch)<=time.wall()/1000000 { return err("OWNER_LEASE_EXPIRED"); }
             let previous_mode=actor.book.mode;
             let processed=exchange.process_one(actor,command);
-            guard let transition=processed else let e=err_of(processed) { return err(e); }
+            guard let transition=processed else |e| { return err(e); }
             cursor=command.command_id;
             if len(transition.book_deltas)>0 || transition.mode!=previous_mode { book_seq=transition.seq; }
             pending-=1;
@@ -234,7 +234,7 @@ fn run_market(a: App,id: str,epoch: int) -> result[bool,str] {
             cursor=batch.frontier;
             if !ready {
                 let marked=exchange.mark_ready(a.ownership,id,a.node_id,epoch);
-                guard let is_ready=marked else let e=err_of(marked) { return err(e); }
+                guard let is_ready=marked else |e| { return err(e); }
                 ready=is_ready;
             }
             publish_actor_view(a,actor,book_seq,pending,ready);

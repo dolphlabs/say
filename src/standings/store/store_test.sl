@@ -18,14 +18,14 @@ fn open_pool(url: str) -> pg.Pool {
     let cfg: map[str]str = {};
     cfg["DATABASE_URL"] = url;
     let opened = zokor.pg_from_config(zokor.config_from_values(cfg));
-    guard let pool = opened else let e = err_of(opened) { panic(e); }
+    guard let pool = opened else |e| { panic(e); }
     return pool;
 }
 
 fn run_sql(pool: pg.Pool, sql: str) {
     let args: [pg.Arg] = [];
     let r = pg.pool_query(pool, sql, args, until_of(time.mono() + 30000000000));
-    guard let _ok = r else let e = err_of(r) { panic(e); }
+    guard let _ok = r else |e| { panic(e); }
 }
 
 fn fresh_db() -> opt[TestDb] {
@@ -39,9 +39,9 @@ fn fresh_db() -> opt[TestDb] {
     run_sql(base, "create database " + name);
     let owner = open_pool(strings.replace(url, "/say_test?", "/" + name + "?"));
     let migrations = zokor.load_migrations("migrations", zokor.migration_limits());
-    guard let loaded = migrations else let e = err_of(migrations) { panic(e); }
+    guard let loaded = migrations else |e| { panic(e); }
     let applied = zokor.migrate(owner, loaded, until_of(time.mono() + 60000000000));
-    guard let _done = applied else let e = err_of(applied) { panic(e); }
+    guard let _done = applied else |e| { panic(e); }
     let app = open_pool(strings.replace(app_url, "/say_test?", "/" + name + "?"));
     return some(TestDb { base: base, owner: owner, app: app, name: name });
 }
@@ -65,20 +65,20 @@ fn test_recompute_counts_cash_open_positions_and_results_for_the_current_season(
     run_sql(p, "insert into position_results(account_id,market_id,season_id,outcome,qty,cost_basis,paid_out,pnl,result) values ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000006','00000000-0000-4000-8000-000000000004','YES',5,200,500,300,'WON'),('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000007','00000000-0000-4000-8000-000000000004','NO',5,150,0,-150,'LOST')");
     let store = new_store(db.app);
     let r = recompute_season_standings(store, time.wall() / 1000000);
-    guard let _n = r else let e = err_of(r) { panic(e); }
+    guard let _n = r else |e| { panic(e); }
     let rows = load_standings_rows(store, 2, "profit", 10);
-    guard let list = rows else let e = err_of(rows) { panic(e); }
+    guard let list = rows else |e| { panic(e); }
     assert(len(list) == 1);
     assert(list[0].profit == 900, to_str(list[0].profit));
     assert(list[0].calls == 3, to_str(list[0].calls));
     assert(list[0].win_rate == "", list[0].win_rate);
     let pstore = profiles.new_store(db.app);
     let found = profiles.find_user(pstore, "Kemi.Calls");
-    guard let user = found else let e = err_of(found) { panic(e); }
+    guard let user = found else |e| { panic(e); }
     assert(user.found && user.joined_season == "Season 02", user.joined_season);
     assert(strings.has_prefix(user.avatar_color, "#"), user.avatar_color);
     let calls = profiles.load_profile_calls(pstore, user.account_id);
-    guard let items = calls else let e = err_of(calls) { panic(e); }
+    guard let items = calls else |e| { panic(e); }
     assert(len(items) == 3, to_str(len(items)));
     let statuses: [str] = [];
     for it in items { push(statuses, it.status); }

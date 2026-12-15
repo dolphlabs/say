@@ -210,7 +210,7 @@ fn test_should_mark_a_market_sent_only_after_its_fan_out_succeeds() {
 
     ctx.recipients_failure = "";
     let again = poll_closing_soon(svc);
-    guard let n = again else let e = err_of(again) { panic(e); }
+    guard let n = again else |e| { panic(e); }
     assert(n == 1);
     assert(ctx.calls[len(ctx.calls) - 1] == "mark_sent mkt-1", ctx.calls[len(ctx.calls) - 1]);
 }
@@ -220,7 +220,7 @@ fn test_should_resume_a_fan_out_from_its_saved_cursor_and_link_to_the_market() {
     ctx.job_cursor = "acc-0";
     let svc = new_notification_service(fake_notification_store(ctx), "s");
     let r = poll_closing_soon(svc);
-    guard let _n = r else let e = err_of(r) { panic(e); }
+    guard let _n = r else |e| { panic(e); }
     assert(ctx.calls[0] == "recipients closing_soon mkt-1 after=acc-0", ctx.calls[0]);
     assert(ctx.calls[1] == "email closing_soon:mkt-1:email /markets/mkt-1", ctx.calls[1]);
 }
@@ -230,7 +230,7 @@ fn test_should_skip_a_fan_out_that_already_finished() {
     ctx.job_done = true;
     let svc = new_notification_service(fake_notification_store(ctx), "s");
     let r = poll_closing_soon(svc);
-    guard let _n = r else let e = err_of(r) { panic(e); }
+    guard let _n = r else |e| { panic(e); }
     assert(ctx.calls[0] == "mark_sent mkt-1", ctx.calls[0]);
 }
 
@@ -248,12 +248,12 @@ fn test_should_send_due_emails_with_a_working_unsubscribe_token_and_retry_failur
     let svc = new_notification_service(fake_notification_store(ctx), "secret-1");
     let now_s = 1800000000;
     let r = deliver_emails(svc, NoticeSender[FakeSender] { context: sender, send: fake_send }, now_s);
-    guard let report = r else let e = err_of(r) { panic(e); }
+    guard let report = r else |e| { panic(e); }
     assert(report.sent == 1);
     assert(len(report.problems) == 1, report.problems[0]);
     assert(len(sender.sent) == 1);
     let tok = domain.verify_unsubscribe_token("secret-1", sender.sent[0].unsubscribe_token, now_s + 86400);
-    guard let t = tok else let e = err_of(tok) { panic(e); }
+    guard let t = tok else |e| { panic(e); }
     assert(t.kind == "closing_soon");
     assert(t.account_id == "00000000-0000-4000-8000-000000000001");
     assert(ctx.calls[0] == "sent e1", ctx.calls[0]);

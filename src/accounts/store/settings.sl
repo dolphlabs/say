@@ -52,7 +52,7 @@ pub fn save_pending_totp(s: Store, account_id: str, encrypted_secret: str) -> re
         "  created_at = excluded.created_at, " +
         "  expires_at = excluded.expires_at";
     let r = pg.pool_query(s.pg, q, [pg.arg_text(account_id), pg.arg_text(encrypted_secret)], pg_until());
-    guard let _ok = r else let e = err_of(r) { return err(e); }
+    guard let _ok = r else |e| { return err(e); }
     return ok(true);
 }
 
@@ -60,7 +60,7 @@ pub fn load_pending_totp(s: Store, account_id: str) -> result[opt[str], str] {
     let r: result[[SecretEncryptedRow], str] = zokor.query_all(s.pg,
         "select secret_encrypted from pending_totp where account_id = $1::uuid and expires_at > now()",
         [pg.arg_text(account_id)], pg_until());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) == 0 {
         let n: opt[str] = none;
         return ok(n);
@@ -77,13 +77,13 @@ pub fn activate_totp(s: Store, account_id: str, encrypted_secret: str, step: int
         "  last_verified_step = excluded.last_verified_step, " +
         "  last_verified_at = now()";
     let r1 = pg.pool_query(s.pg, q, [pg.arg_text(account_id), pg.arg_text(encrypted_secret), pg.arg_int(step)], pg_until());
-    guard let _ok1 = r1 else let e1 = err_of(r1) { return err(e1); }
+    guard let _ok1 = r1 else |e1| { return err(e1); }
 
     let _del = pg.pool_query(s.pg, "delete from pending_totp where account_id = $1::uuid", [pg.arg_text(account_id)], pg_until());
 
     let q_proof = "insert into session_totp_proofs(session_id, account_id, verified_at) values($1, $2::uuid, now()) on conflict (session_id) do update set verified_at = now()";
     let proof = pg.pool_query(s.pg, q_proof, [pg.arg_text(session_id), pg.arg_text(account_id)], pg_until());
-    guard let _saved = proof else let e = err_of(proof) { return err(e); }
+    guard let _saved = proof else |e| { return err(e); }
     return ok(true);
 }
 
@@ -91,7 +91,7 @@ pub fn load_account_totp(s: Store, account_id: str) -> result[opt[service.TotpRo
     let r: result[[AccountTotpRow], str] = zokor.query_all(s.pg,
         "select secret_encrypted, last_verified_step from account_totp where account_id = $1::uuid",
         [pg.arg_text(account_id)], pg_until());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) == 0 {
         let n: opt[service.TotpRow] = none;
         return ok(n);
@@ -105,11 +105,11 @@ pub fn load_account_totp(s: Store, account_id: str) -> result[opt[service.TotpRo
 pub fn record_totp_step_up(s: Store, account_id: str, step: int, session_id: str) -> result[bool, str] {
     let q = "update account_totp set last_verified_step = $1, last_verified_at = now() where account_id = $2::uuid";
     let r = pg.pool_query(s.pg, q, [pg.arg_int(step), pg.arg_text(account_id)], pg_until());
-    guard let _ok = r else let e = err_of(r) { return err(e); }
+    guard let _ok = r else |e| { return err(e); }
 
     let q_proof = "insert into session_totp_proofs(session_id, account_id, verified_at) values($1, $2::uuid, now()) on conflict (session_id) do update set verified_at = now()";
     let proof = pg.pool_query(s.pg, q_proof, [pg.arg_text(session_id), pg.arg_text(account_id)], pg_until());
-    guard let _saved = proof else let e = err_of(proof) { return err(e); }
+    guard let _saved = proof else |e| { return err(e); }
     return ok(true);
 }
 
@@ -124,7 +124,7 @@ pub fn get_season_window(s: Store) -> result[opt[service.SeasonWindow], str] {
     let r: result[[SeasonWindowRow], str] = zokor.query_all(s.pg,
         "select id::text as id, (extract(epoch from starts_at)*1000)::bigint as starts_at_ms from seasons where status = 'ACTIVE' order by ordinal desc limit 1",
         empty_args, pg_until());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) == 0 {
         let n: opt[service.SeasonWindow] = none;
         return ok(n);
@@ -139,7 +139,7 @@ pub fn has_username_history_in_season(s: Store, account_id: str, season_id: str)
     let r: result[[IntValRow], str] = zokor.query_all(s.pg,
         "select 1 as n from username_history where account_id = $1::uuid and season_id = $2::uuid",
         [pg.arg_text(account_id), pg.arg_text(season_id)], pg_until());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     return ok(len(rows) > 0);
 }
 
@@ -147,17 +147,17 @@ pub fn change_username_tx(s: Store, account_id: str, season_id: str, old_usernam
     let q1 = "insert into username_history(account_id, old_username, new_username, season_id, changed_at) " +
         "values($1::uuid, $2, $3, $4::uuid, now())";
     let r1 = pg.pool_query(s.pg, q1, [pg.arg_text(account_id), pg.arg_text(old_username), pg.arg_text(new_username), pg.arg_text(season_id)], pg_until());
-    guard let _ok1 = r1 else let e1 = err_of(r1) { return err(e1); }
+    guard let _ok1 = r1 else |e1| { return err(e1); }
 
     let q2 = "insert into username_reservations(username, account_id, reserved_until, created_at) " +
         "values($1, $2::uuid, now() + interval '30 days', now()) " +
         "on conflict (username) do update set reserved_until = excluded.reserved_until";
     let r2 = pg.pool_query(s.pg, q2, [pg.arg_text(old_username), pg.arg_text(account_id)], pg_until());
-    guard let _ok2 = r2 else let e2 = err_of(r2) { return err(e2); }
+    guard let _ok2 = r2 else |e2| { return err(e2); }
 
     let q3 = "update accounts set username = $1 where id = $2::uuid";
     let r3 = pg.pool_query(s.pg, q3, [pg.arg_text(new_username), pg.arg_text(account_id)], pg_until());
-    guard let _ok3 = r3 else let e3 = err_of(r3) { return err(e3); }
+    guard let _ok3 = r3 else |e3| { return err(e3); }
 
     return ok(true);
 }
@@ -172,7 +172,7 @@ pub fn request_email_change(s: Store, account_id: str, new_email: str, token_has
         "  created_at = excluded.created_at, " +
         "  expires_at = excluded.expires_at";
     let r = pg.pool_query(s.pg, q, [pg.arg_text(account_id), pg.arg_text(new_email), pg.arg_bytes(token_hash), pg.arg_bytes(code_hash)], pg_until());
-    guard let _ok = r else let e = err_of(r) { return err(e); }
+    guard let _ok = r else |e| { return err(e); }
     return ok(true);
 }
 
@@ -181,7 +181,7 @@ pub fn verify_email_change(s: Store, token_hash: bytes, account_id: str, code_ha
         "join accounts a on a.id = ec.account_id " +
         "where ec.token_hash = $1 and ec.account_id = $2::uuid and ec.code_hash = $3 and ec.expires_at > now()";
     let r: result[[EmailChangeDbRow], str] = zokor.query_all(s.pg, q, [pg.arg_bytes(token_hash), pg.arg_text(account_id), pg.arg_bytes(code_hash)], pg_until());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) == 0 {
         let n: opt[service.EmailChangeRow] = none;
         return ok(n);
@@ -195,7 +195,7 @@ pub fn verify_email_change(s: Store, token_hash: bytes, account_id: str, code_ha
 pub fn apply_email_change(s: Store, account_id: str, new_email: str) -> result[[bytes], str] {
     let q1 = "update accounts set email = $1 where id = $2::uuid";
     let r1 = pg.pool_query(s.pg, q1, [pg.arg_text(new_email), pg.arg_text(account_id)], pg_until());
-    guard let _ok1 = r1 else let e1 = err_of(r1) { return err(e1); }
+    guard let _ok1 = r1 else |e1| { return err(e1); }
 
     let _ = pg.pool_query(s.pg, "delete from email_changes where account_id = $1::uuid", [pg.arg_text(account_id)], pg_until());
 
@@ -212,7 +212,7 @@ pub fn apply_email_change(s: Store, account_id: str, new_email: str) -> result[[
 
 pub fn find_account_id_by_username(s: Store, username: str) -> result[opt[str], str] {
     let r: result[[IdRow], str] = zokor.query_all(s.pg, "select id::text as id from accounts where lower(username) = lower($1)", [pg.arg_text(username)], pg_until());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) == 0 {
         let n: opt[str] = none;
         return ok(n);
@@ -223,14 +223,14 @@ pub fn find_account_id_by_username(s: Store, username: str) -> result[opt[str], 
 pub fn grant_role_direct(s: Store, account_id: str, role: str) -> result[bool, str] {
     let q = "insert into account_roles(account_id, role) values($1::uuid, $2) on conflict do nothing";
     let r = pg.pool_query(s.pg, q, [pg.arg_text(account_id), pg.arg_text(role)], pg_until());
-    guard let _ok = r else let e = err_of(r) { return err(e); }
+    guard let _ok = r else |e| { return err(e); }
     return ok(true);
 }
 
 pub fn revoke_role_direct(s: Store, account_id: str, role: str) -> result[bool, str] {
     let q = "delete from account_roles where account_id = $1::uuid and role = $2";
     let r = pg.pool_query(s.pg, q, [pg.arg_text(account_id), pg.arg_text(role)], pg_until());
-    guard let _ok = r else let e = err_of(r) { return err(e); }
+    guard let _ok = r else |e| { return err(e); }
     return ok(true);
 }
 
@@ -241,10 +241,10 @@ fn begin_deletion_tx(c: pg.Conn, account_id: str) -> result[[bytes], str] {
         "update accounts set status = 'DELETING', deletion_requested_at = coalesce(deletion_requested_at, now()) " +
         "where id = $1::uuid and kind = 'USER' and status <> 'DELETED'",
         [pg.arg_text(account_id)], pg_until());
-    guard let _m = marked else let e = err_of(marked) { return err(e); }
+    guard let _m = marked else |e| { return err(e); }
     let r: result[[TokenHashRow], str] = zokor.conn_query_all(c,
         "delete from sessions where account_id = $1::uuid returning token_hash", [pg.arg_text(account_id)], pg_until());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     let out: [bytes] = [];
     for row in rows {
         push(out, row.token_hash);
@@ -260,7 +260,7 @@ pub fn deleting_accounts(s: Store, limit: int) -> result[[str], str] {
     let r: result[[IdRow], str] = zokor.query_all(s.pg,
         "select id::text as id from accounts where status = 'DELETING' order by deletion_requested_at limit $1",
         [pg.arg_int(limit)], pg_until());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     let out: [str] = [];
     for row in rows {
         push(out, row.id);
@@ -284,7 +284,7 @@ fn anonymise_tx(c: pg.Conn, a: AnonArg) -> result[bool, str] {
     let locked: result[[OldEmailRow], str] = zokor.conn_query_all(c,
         "select coalesce(email::text, '') as email from accounts where id = $1::uuid and status = 'DELETING' for update",
         [pg.arg_text(a.account_id)], pg_until());
-    guard let rows = locked else let e = err_of(locked) { return err(e); }
+    guard let rows = locked else |e| { return err(e); }
     if len(rows) != 1 { return ok(false); }
     for sql in [
         "delete from password_credentials where account_id = $1::uuid",
@@ -301,20 +301,20 @@ fn anonymise_tx(c: pg.Conn, a: AnonArg) -> result[bool, str] {
         "delete from account_devices where account_id = $1::uuid"
     ] {
         let r = pg.query(c, sql, [pg.arg_text(a.account_id)], pg_until());
-        guard let _n = r else let e = err_of(r) { return err(e); }
+        guard let _n = r else |e| { return err(e); }
     }
     if len(rows[0].email) > 0 {
         let sends = pg.query(c, "delete from otp_sends where email = $1::citext", [pg.arg_text(rows[0].email)], pg_until());
-        guard let _n = sends else let e = err_of(sends) { return err(e); }
+        guard let _n = sends else |e| { return err(e); }
     }
     let notices = notifications_store.forget_account(c, a.account_id, pg_until());
-    guard let _f = notices else let e = err_of(notices) { return err(e); }
+    guard let _f = notices else |e| { return err(e); }
     let done = pg.query(c,
         "update accounts set status = 'DELETED', username = $2, email = null, email_verified_at = null, " +
         "phone_number = null, avatar_url = null, leaderboard_eligible = false, beneficial_owner_group = null, " +
         "deleted_at = coalesce(deleted_at, now()) where id = $1::uuid",
         [pg.arg_text(a.account_id), pg.arg_text(a.anon_username)], pg_until());
-    guard let _d = done else let e = err_of(done) { return err(e); }
+    guard let _d = done else |e| { return err(e); }
     return ok(true);
 }
 
@@ -327,7 +327,7 @@ pub fn set_avatar_url(s: Store, account_id: str, url: opt[str]) -> result[bool, 
     if let u = url { arg = pg.arg_text(u); }
     let r = pg.pool_query(s.pg, "update accounts set avatar_url = $2 where id = $1::uuid and deleted_at is null",
         [pg.arg_text(account_id), arg], pg_until());
-    guard let _ok = r else let e = err_of(r) { return err(e); }
+    guard let _ok = r else |e| { return err(e); }
     return ok(true);
 }
 

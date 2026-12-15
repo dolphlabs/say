@@ -58,14 +58,14 @@ fn test_standings_service_lifecycle() {
     let svc = new_service(st);
 
     let refresh_r = refresh_snapshot(svc, 1500);
-    guard let _ = refresh_r else let e = err_of(refresh_r) { panic("refresh failed: " + e); }
+    guard let _ = refresh_r else |e| { panic("refresh failed: " + e); }
 
     let board_r = get_leaderboard(svc, "profit", 10, "", "acc-1");
-    guard let board = board_r else let e = err_of(board_r) { panic(e); }
+    guard let board = board_r else |e| { panic(e); }
     assert(len(board.items) == 1);
     assert(board.items[0].username == "kemi.calls");
 
     let strip_r = get_strip(svc);
-    guard let strip = strip_r else let e = err_of(strip_r) { panic(e); }
+    guard let strip = strip_r else |e| { panic(e); }
     assert(len(strip) == 1);
 }

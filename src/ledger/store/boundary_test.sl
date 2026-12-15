@@ -4,11 +4,11 @@ import "strings";
 
 fn read_text(path: str) -> str {
     let or = fs.open(path);
-    guard let fd = or else let e = err_of(or) { panic(path + ": " + e); }
+    guard let fd = or else |e| { panic(path + ": " + e); }
     let parts: [str] = [];
     while true {
         let r = fs.read(fd as int, 65536);
-        guard let chunk = r else let e = err_of(r) { panic(path + ": " + e); }
+        guard let chunk = r else |e| { panic(path + ": " + e); }
         if len(chunk) == 0 {
             break;
         }

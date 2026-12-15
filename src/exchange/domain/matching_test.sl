@@ -121,7 +121,7 @@ fn test_restore_rebuilds_priority_and_depth_independently_of_slots() {
     place_fixture(&mut b, fixture_order(2, 2, 12, "NO", "BUY", 40, 3), &mut w);
     place_fixture(&mut b, fixture_order(3, 3, 13, "YES", "BUY", 50, 2), &mut w);
     let saved = snapshot(&b); let first = saved.orders[0]; saved.orders[0] = saved.orders[2]; saved.orders[2] = first;
-    let rebuilt = restore(saved, 8); guard let copy = rebuilt else let e = err_of(rebuilt) { panic(e); }
+    let rebuilt = restore(saved, 8); guard let copy = rebuilt else |e| { panic(e); }
     let scratch = new_workspace(&copy, 8);
     assert(full_hash(&b, false, &mut w) == "");
     assert(full_hash(&copy, false, &mut scratch) == "");

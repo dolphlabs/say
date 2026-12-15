@@ -88,7 +88,7 @@ fn acknowledge_event_tx(conn: pg.Conn,arg: EventMarkArg) -> result[bool,str] {
         "where id=$1::uuid and claim_node=$2::uuid and published_at is null "+
         "returning id::text as id",
         [pg.arg_text(arg.event_id),pg.arg_text(arg.claim_token)],d);
-    guard let updated=rows else let e=err_of(rows) { return err(e); }
+    guard let updated=rows else |e| { return err(e); }
     return ok(len(updated)==1);
 }
 
@@ -110,7 +110,7 @@ fn fail_event_tx(conn: pg.Conn,arg: EventMarkArg) -> result[bool,str] {
         "where id=$1::uuid and claim_node=$2::uuid and published_at is null "+
         "returning id::text as id",
         [pg.arg_text(arg.event_id),pg.arg_text(arg.claim_token)],d);
-    guard let updated=rows else let e=err_of(rows) { return err(e); }
+    guard let updated=rows else |e| { return err(e); }
     return ok(len(updated)==1);
 }
 
@@ -127,14 +127,14 @@ fn fail_event_id(pool: pg.Pool,event_id: str,claim_token: str,timeout: int) -> r
 pub fn publish_legacy_outbox(d: Db,c: cache.Cache,limit: int,timeout_ns: int) -> result[int,str] {
     if limit<1 || limit>500 || timeout_ns<1000000 { return err("invalid legacy outbox batch"); }
     let claimed=claim_legacy_events(d.pool,limit,timeout_ns);
-    guard let events=claimed else let e=err_of(claimed) { return err("legacy outbox claim failed: "+e); }
+    guard let events=claimed else |e| { return err("legacy outbox claim failed: "+e); }
     let sent=0;
     let first_error="";
     for event in events {
         let appended=cache.xadd(c,"say:events",100000,["id",event.id,"type",event.type,"payload",event.payload]);
         if let _ok=appended {
             let ack=acknowledge_event_id(d.pool,event.id,event.claim_token,timeout_ns);
-            guard let acknowledged=ack else let e=err_of(ack) {
+            guard let acknowledged=ack else |e| {
                 if first_error=="" { first_error="legacy outbox acknowledge failed for "+event.id+": "+e; }
                 continue;
             }
@@ -142,7 +142,7 @@ pub fn publish_legacy_outbox(d: Db,c: cache.Cache,limit: int,timeout_ns: int) ->
             else if first_error=="" { first_error="legacy outbox claim expired before acknowledge for "+event.id; }
         } else let e=err_of(appended) {
             let retry=fail_event_id(d.pool,event.id,event.claim_token,timeout_ns);
-            guard let _retry=retry else let retry_error=err_of(retry) {
+            guard let _retry=retry else |retry_error| {
                 if first_error=="" { first_error="legacy outbox retry update failed for "+event.id+": "+retry_error; }
                 continue;
             }
@@ -172,7 +172,7 @@ pub fn publish_runtime_outbox(d: Db,c: cache.Cache,node_id: str,limit: int,timeo
     if len(node_id)!=36 { return err("invalid outbox publisher node"); }
     let pool=d.pool;
     let claimed=claim_runtime_events(pool,limit,timeout_ns);
-    guard let events=claimed else let e=err_of(claimed) { return err("outbox claim failed: "+e); }
+    guard let events=claimed else |e| { return err("outbox claim failed: "+e); }
     let sent=0;
     let first_error="";
     for event in events {
@@ -193,7 +193,7 @@ pub fn publish_runtime_outbox(d: Db,c: cache.Cache,node_id: str,limit: int,timeo
         let appended=cache.xadd_ordered(c,stream,event.market_id,100000,event.market_seq,event.event_ordinal,fields);
         if let _ok=appended {
             let ack=acknowledge_event(pool,event,timeout_ns);
-            guard let acknowledged=ack else let e=err_of(ack) {
+            guard let acknowledged=ack else |e| {
                 if first_error=="" { first_error="outbox acknowledge failed for "+event.id+": "+e; }
                 continue;
             }
@@ -203,7 +203,7 @@ pub fn publish_runtime_outbox(d: Db,c: cache.Cache,node_id: str,limit: int,timeo
             if acknowledged { sent+=1; }
         } else let e=err_of(appended) {
             let retried=fail_event(pool,event,timeout_ns);
-            guard let _retry=retried else let retry_error=err_of(retried) {
+            guard let _retry=retried else |retry_error| {
                 if first_error=="" { first_error="outbox retry update failed for "+event.id+": "+retry_error; }
                 continue;
             }

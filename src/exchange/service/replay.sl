@@ -23,7 +23,7 @@ pub fn prepare_replay(b: &core.Book, r: Record, w: &mut core.Workspace) -> str {
         collateral_delta: r.collateral_delta, deltas: r.book_deltas, last_price: r.last_price ?? 0, full_state_hash: r.full_state_hash };
     let error = core.prepare_decided(b, decided, &mut *w);
     if error != "" { return error; }
-    let canonical = record(b, &mut *w); guard let actual = canonical else let e = err_of(canonical) { w.ready = false; return e; }
+    let canonical = record(b, &mut *w); guard let actual = canonical else |e| { w.ready = false; return e; }
     if !same_record(r, actual) { w.ready = false; return "INVALID_TRANSITION"; }
     return "";
 }

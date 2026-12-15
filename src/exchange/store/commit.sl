@@ -78,7 +78,7 @@ fn st_commit(postgres: Postgres, transition: service.Record, command: core.Comma
     let committed = zokor.transaction(postgres.pool,
         CommitArg { postgres: postgres, transition: transition, command: command, node_id: node_id, epoch: epoch },
         commit_tx, deadline(postgres));
-    guard let confirmed = committed else let e = err_of(committed) { return err(e); }
+    guard let confirmed = committed else |e| { return err(e); }
     return ok(confirmed);
 }
 
@@ -87,15 +87,15 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
     let season = pg.query(conn,
         "select id from seasons where id=$1::uuid for share",
         [pg.arg_text(record.season_id)], deadline(arg.postgres));
-    guard let _season = season else let e = err_of(season) { return err(e); }
+    guard let _season = season else |e| { return err(e); }
     let halt = pg.query(conn, "select id from trading_halt where id=1 for share", [], deadline(arg.postgres));
-    guard let _halt = halt else let e = err_of(halt) { return err(e); }
+    guard let _halt = halt else |e| { return err(e); }
 
     let locked_market: result[[MarketCommitRow], str] = zokor.conn_query_all(conn,
         "select committed_seq,rolling_hash,season_id::text as season_id,redemption_units,book_mode " +
         "from markets where id=$1::uuid for no key update",
         [pg.arg_text(record.market_id)], deadline(arg.postgres));
-    guard let markets = locked_market else let e = err_of(locked_market) { return err(e); }
+    guard let markets = locked_market else |e| { return err(e); }
     if len(markets) != 1 { return err("MARKET_NOT_FOUND"); }
     let current = markets[0];
     if current.season_id != record.season_id || current.committed_seq != record.base_seq ||
@@ -107,7 +107,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
         "select command_type,state,coalesce(order_id::text,'') as order_id " +
         "from market_commands where id=$1::uuid and market_id=$2::uuid for update",
         [pg.arg_text(record.command_ref), pg.arg_text(record.market_id)], deadline(arg.postgres));
-    guard let commands = command_result else let e = err_of(command_result) { return err(e); }
+    guard let commands = command_result else |e| { return err(e); }
     if len(commands) != 1 || commands[0].state != "PENDING" ||
        (commands[0].command_type != record.command_kind &&
         !(commands[0].command_type == "Place" && record.command_kind == "RejectPlace")) {
@@ -125,11 +125,11 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
     let permit = pg.query(conn,
         "select say_runtime_lock_permit($1::uuid,$2::uuid)",
         [pg.arg_text(record.market_id), pg.arg_text(record.command_ref)], deadline(arg.postgres));
-    guard let _permit = permit else let e = err_of(permit) { return err(e); }
+    guard let _permit = permit else |e| { return err(e); }
 
     let journal = service.journal_of(record);
     let posted = ledger_store.post_many_encoded(conn, journal.transactions, deadline(arg.postgres));
-    guard let posting_results = posted else let e = err_of(posted) {
+    guard let posting_results = posted else |e| {
         return err(e);
     }
 
@@ -151,7 +151,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
         "and o.account_id=(v.ord->>'account_id')::uuid returning o.id::text as id",
         [pg.arg_text(record.market_id), pg.arg_text(serialized_record),pg.arg_text(serialized_command),
          pg.arg_text(record.decision)], deadline(arg.postgres));
-    guard let updated_orders = order_updates else let e = err_of(order_updates) { return err(e); }
+    guard let updated_orders = order_updates else |e| { return err(e); }
     if len(updated_orders) != len(record.order_updates) { return err("ORDER_UPDATE_SET_MISMATCH"); }
 
     for i in 0..len(record.fills) {
@@ -175,7 +175,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
                 pg.arg_int(journal_id),
                 pg.arg_text(record.trades[i].aggressor), pg.arg_text(fill.maker_order_id), pg.arg_text(fill.taker_order_id)
             ], deadline(arg.postgres));
-        guard let rows = inserted else let e = err_of(inserted) { return err(e); }
+        guard let rows = inserted else |e| { return err(e); }
         if len(rows) != 1 { return err("FILL_PARTIES_NOT_FOUND"); }
         guard let volume = core.mul_units(fill.yes_price, fill.qty) else { return err("MARKET_VOLUME_OVERFLOW"); }
         let bar = pg.query(conn,
@@ -189,15 +189,15 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
             "last_seq=excluded.last_seq,last_index=excluded.last_index",
             [pg.arg_text(record.market_id),pg.arg_int(rows[0].minute_at_ms),pg.arg_int(fill.yes_price),
              pg.arg_int(volume),pg.arg_int(record.seq),pg.arg_int(fill.fill_index)],deadline(arg.postgres));
-        guard let _bar = bar else let e = err_of(bar) { return err(e); }
+        guard let _bar = bar else |e| { return err(e); }
         let maker_rows: result[[PositionOrderRow], str] = zokor.conn_query_all(conn,
             "select account_id::text as account_id,outcome,side from orders where id=$1::uuid",
             [pg.arg_text(fill.maker_order_id)], deadline(arg.postgres));
-        guard let makers = maker_rows else let e = err_of(maker_rows) { return err(e); }
+        guard let makers = maker_rows else |e| { return err(e); }
         let taker_rows: result[[PositionOrderRow], str] = zokor.conn_query_all(conn,
             "select account_id::text as account_id,outcome,side from orders where id=$1::uuid",
             [pg.arg_text(fill.taker_order_id)], deadline(arg.postgres));
-        guard let takers = taker_rows else let e = err_of(taker_rows) { return err(e); }
+        guard let takers = taker_rows else |e| { return err(e); }
         if len(makers) != 1 || len(takers) != 1 { return err("FILL_PARTIES_NOT_FOUND"); }
         let maker = makers[0];
         let taker = takers[0];
@@ -206,16 +206,16 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
         let taker_price = fill.yes_price;
         if taker.outcome == "NO" { taker_price = current.redemption_units - fill.yes_price; }
         let maker_position = apply_position_fill(conn, arg.postgres, record, maker, maker_price, fill.qty);
-        guard let _maker_position = maker_position else let e = err_of(maker_position) { return err(e); }
+        guard let _maker_position = maker_position else |e| { return err(e); }
         let taker_position = apply_position_fill(conn, arg.postgres, record, taker, taker_price, fill.qty);
-        guard let _taker_position = taker_position else let e = err_of(taker_position) { return err(e); }
+        guard let _taker_position = taker_position else |e| { return err(e); }
         let participant = pg.query(conn,
             "insert into market_participants(market_id,account_id,first_seq,first_at) " +
             "values($1::uuid,$2::uuid,$3,clock_timestamp()),($1::uuid,$4::uuid,$3,clock_timestamp()) " +
             "on conflict(market_id,account_id) do nothing",
             [pg.arg_text(record.market_id),pg.arg_text(maker.account_id),pg.arg_int(record.seq),pg.arg_text(taker.account_id)],
             deadline(arg.postgres));
-        guard let _participant = participant else let e = err_of(participant) { return err(e); }
+        guard let _participant = participant else |e| { return err(e); }
         let stats = pg.query(conn,
             "insert into market_stats(market_id,last_price,volume_units,players,updated_at) " +
             "values($1::uuid,$2,$3,(select count(*) from market_participants where market_id=$1::uuid),clock_timestamp()) " +
@@ -223,7 +223,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
             "volume_units=coalesce(market_stats.volume_units,0)+excluded.volume_units," +
             "players=excluded.players,updated_at=clock_timestamp()",
             [pg.arg_text(record.market_id),pg.arg_int(fill.yes_price),pg.arg_int(volume)],deadline(arg.postgres));
-        guard let _stats = stats else let e = err_of(stats) { return err(e); }
+        guard let _stats = stats else |e| { return err(e); }
     }
 
     for update in record.order_updates {
@@ -237,7 +237,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
                 pg.arg_text(update.order.account_id),pg.arg_text(record.market_id),pg.arg_text(record.season_id),
                 pg.arg_text(update.order.outcome)
             ],deadline(arg.postgres));
-        guard let _fee_position = fee_position else let e = err_of(fee_position) { return err(e); }
+        guard let _fee_position = fee_position else |e| { return err(e); }
     }
 
     let quotes = pg.query(conn,
@@ -259,7 +259,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
         "on conflict(market_id) do update set yes_bid=excluded.yes_bid,yes_ask=excluded.yes_ask," +
         "no_bid=excluded.no_bid,no_ask=excluded.no_ask,updated_at=clock_timestamp()",
         [pg.arg_text(record.market_id)],deadline(arg.postgres));
-    guard let _quotes = quotes else let e = err_of(quotes) { return err(e); }
+    guard let _quotes = quotes else |e| { return err(e); }
 
     let next_pairs = record.supply_delta.yes;
     if record.supply_delta.yes != record.supply_delta.no { return err("SUPPLY_DELTA_MISMATCH"); }
@@ -273,7 +273,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
             pg.arg_int(next_pairs), pg.arg_text(serialized_record), pg.arg_text(serialized_record),
             pg.arg_int(record.base_seq), pg.arg_text(record.prev_hash)
         ], deadline(arg.postgres));
-    guard let market_updates = update_market else let e = err_of(update_market) { return err(e); }
+    guard let market_updates = update_market else |e| { return err(e); }
     if len(market_updates) != 1 { return err("MARKET_SEQUENCE_ADVANCE_FAILED"); }
     guard let book_seq = to_int(market_updates[0].id) else { return err("MARKET_BOOK_SEQUENCE_INVALID"); }
 
@@ -285,7 +285,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
             "values($1::uuid,$2,$3,'book.delta',$4::jsonb,'market',$5,$6)",
             [pg.arg_text(record.market_id),pg.arg_int(record.seq),pg.arg_int(book_seq),pg.arg_text(payload),
              pg.arg_int(event_ordinal),pg.arg_int(arg.epoch)],deadline(arg.postgres));
-        guard let _event = event else let e = err_of(event) { return err(e); }
+        guard let _event = event else |e| { return err(e); }
         event_ordinal += 1;
     }
     for i in 0..len(record.fills) {
@@ -295,7 +295,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
             "values($1::uuid,$2,$3,'trade',$4::jsonb,'market',$5,$6)",
             [pg.arg_text(record.market_id),pg.arg_int(record.seq),pg.arg_int(book_seq),pg.arg_text(payload),
              pg.arg_int(event_ordinal),pg.arg_int(arg.epoch)],deadline(arg.postgres));
-        guard let _event = event else let e = err_of(event) { return err(e); }
+        guard let _event = event else |e| { return err(e); }
         event_ordinal += 1;
     }
     for update in record.order_updates {
@@ -307,7 +307,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
             "values($1::uuid,$2,$3,'order.updated',$4::jsonb,'account',$5::uuid,$6,$7)",
             [pg.arg_text(record.market_id),pg.arg_int(record.seq),pg.arg_int(book_seq),pg.arg_text(json.encode(update)),
              pg.arg_text(update.order.account_id),pg.arg_int(event_ordinal),pg.arg_int(arg.epoch)],deadline(arg.postgres));
-        guard let _order_event = order_event else let e = err_of(order_event) { return err(e); }
+        guard let _order_event = order_event else |e| { return err(e); }
         event_ordinal += 1;
         for event_type in ["balance.changed","position.changed"] {
             let refresh = pg.query(conn,
@@ -316,7 +316,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
                 [pg.arg_text(record.market_id),pg.arg_int(record.seq),pg.arg_int(book_seq),pg.arg_text(event_type),
                  pg.arg_text(json.encode(account_event)),pg.arg_text(update.order.account_id),
                  pg.arg_int(event_ordinal),pg.arg_int(arg.epoch)],deadline(arg.postgres));
-            guard let _refresh = refresh else let e = err_of(refresh) { return err(e); }
+            guard let _refresh = refresh else |e| { return err(e); }
             event_ordinal += 1;
         }
     }
@@ -333,7 +333,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
             pg.arg_text(serialized_command), pg.arg_text(serialized_record), pg.arg_text(record.prev_hash),
             pg.arg_text(record.state_hash), pg.arg_text(arg.node_id), pg.arg_int(arg.epoch)
         ], deadline(arg.postgres));
-    guard let _completed = completed else let e = err_of(completed) { return err(e); }
+    guard let _completed = completed else |e| { return err(e); }
     if commands[0].command_type == "Place" {
         let idem_state = "COMMITTED";
         if record.decision != "ACCEPTED" { idem_state = "REJECTED"; }
@@ -341,7 +341,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
             "update idempotency_records set state=$2 where order_id=$1::uuid and scope='order' and state='PENDING' " +
             "returning order_id::text as id",
             [pg.arg_text(commands[0].order_id),pg.arg_text(idem_state)],deadline(arg.postgres));
-        guard let idem_rows=idem_update else let e=err_of(idem_update) { return err(e); }
+        guard let idem_rows=idem_update else |e| { return err(e); }
         if len(idem_rows)!=1 { return err("ORDER_IDEMPOTENCY_STATE_MISMATCH"); }
     }
 
@@ -354,7 +354,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
         "from markets m join market_owners o on o.market_id=m.id and o.epoch=$2 " +
         "where m.id=$1::uuid",
         [pg.arg_text(record.market_id),pg.arg_int(arg.epoch)],deadline(arg.postgres));
-    guard let view_rows = view_meta else let e = err_of(view_meta) { return err(e); }
+    guard let view_rows = view_meta else |e| { return err(e); }
     if len(view_rows) != 1 { return err("BOOK_VIEW_OWNER_MISSING"); }
     let level_rows: result[[BookViewLevelRow], str] = zokor.conn_query_all(conn,
         "with levels as (" +
@@ -368,7 +368,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
         "select side,yes_price,qty from ranked where rn<=50 order by side, " +
         "case when side='bid' then yes_price end desc,case when side='ask' then yes_price end asc",
         [pg.arg_text(record.market_id)],deadline(arg.postgres));
-    guard let level_rows_list = level_rows else let e = err_of(level_rows) { return err(e); }
+    guard let level_rows_list = level_rows else |e| { return err(e); }
     let bids: [service.ViewLevel] = [];
     let asks: [service.ViewLevel] = [];
     for level in level_rows_list {
@@ -388,7 +388,7 @@ fn commit_tx(conn: pg.Conn, arg: CommitArg) -> result[bool, str] {
         "book_seq=excluded.book_seq,payload=excluded.payload,changed_at=clock_timestamp()",
         [pg.arg_text(record.market_id),pg.arg_int(arg.epoch),pg.arg_int(record.seq),pg.arg_int(meta.book_seq),
          pg.arg_text(json.encode(book_view))],deadline(arg.postgres));
-    guard let _saved_view = saved_view else let e = err_of(saved_view) { return err(e); }
+    guard let _saved_view = saved_view else |e| { return err(e); }
     return ok(true);
 }
 
@@ -405,7 +405,7 @@ fn apply_position_fill(conn: pg.Conn, postgres: Postgres, record: service.Record
                 pg.arg_text(order.account_id),pg.arg_text(record.market_id),pg.arg_text(record.season_id),
                 pg.arg_text(order.outcome),pg.arg_int(qty),pg.arg_int(principal)
             ],deadline(postgres));
-        guard let _added = added else let e = err_of(added) { return err(e); }
+        guard let _added = added else |e| { return err(e); }
         return ok(true);
     }
     let updated: result[[PositionRow], str] = zokor.conn_query_all(conn,
@@ -420,7 +420,7 @@ fn apply_position_fill(conn: pg.Conn, postgres: Postgres, record: service.Record
             pg.arg_text(order.account_id),pg.arg_text(record.market_id),pg.arg_text(record.season_id),
             pg.arg_text(order.outcome),pg.arg_int(qty),pg.arg_int(price)
         ],deadline(postgres));
-    guard let rows = updated else let e = err_of(updated) { return err(e); }
+    guard let rows = updated else |e| { return err(e); }
     if len(rows) != 1 { return err("POSITION_SELL_EXCEEDS_BALANCE"); }
     return ok(true);
 }

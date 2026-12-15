@@ -52,7 +52,7 @@ fn get_notifications_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let limit = c.query_int("limit", 20);
 
     let r = notif_svc.get_notifications(c.state.notifications, account_id, cursor, limit);
-    guard let page = r else let e = err_of(r) {
+    guard let page = r else |e| {
         return zokor.respond(c.errors, "UNAVAILABLE", c.request_id);
     }
 
@@ -77,7 +77,7 @@ fn get_notifications_handler(c: zokor.Ctx[app.App]) -> http.Response {
 fn post_mark_read_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let account_id = c.local("account_id");
     let dr: result[ReadNotifDto, http.Response] = zokor.dto(c);
-    guard let body = dr else let bad = err_of(dr) {
+    guard let body = dr else |bad| {
         return bad;
     }
 
@@ -92,7 +92,7 @@ fn post_mark_read_handler(c: zokor.Ctx[app.App]) -> http.Response {
     }
 
     let r = notif_svc.mark_read(c.state.notifications, account_id, ids, mark_all);
-    guard let _ = r else let e = err_of(r) {
+    guard let _ = r else |e| {
         return zokor.respond(c.errors, "UNAVAILABLE", c.request_id);
     }
 
@@ -102,7 +102,7 @@ fn post_mark_read_handler(c: zokor.Ctx[app.App]) -> http.Response {
 fn get_prefs_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let account_id = c.local("account_id");
     let r = notif_svc.get_prefs(c.state.notifications, account_id);
-    guard let prefs = r else let e = err_of(r) {
+    guard let prefs = r else |e| {
         return zokor.respond(c.errors, "UNAVAILABLE", c.request_id);
     }
 
@@ -116,7 +116,7 @@ fn get_prefs_handler(c: zokor.Ctx[app.App]) -> http.Response {
 fn put_pref_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let account_id = c.local("account_id");
     let dr: result[UpdatePrefDto, http.Response] = zokor.dto(c);
-    guard let body = dr else let bad = err_of(dr) {
+    guard let body = dr else |bad| {
         return bad;
     }
 
@@ -127,7 +127,7 @@ fn put_pref_handler(c: zokor.Ctx[app.App]) -> http.Response {
     if let em = body.email { email = em; }
 
     let r = notif_svc.set_pref(c.state.notifications, account_id, body.kind, in_app, email);
-    guard let _ = r else let e = err_of(r) {
+    guard let _ = r else |e| {
         return zokor.respond(c.errors, "UNAVAILABLE", c.request_id);
     }
 
@@ -142,7 +142,7 @@ fn get_unsubscribe_handler(c: zokor.Ctx[app.App]) -> http.Response {
 
     let now_s = (time.wall() / 1000000000) as int;
     let r = notif_svc.unsubscribe(c.state.notifications, token, now_s);
-    guard let _ = r else let e = err_of(r) {
+    guard let _ = r else |e| {
         if e == "TOKEN_EXPIRED" {
             return zokor.respond(c.errors, "TOKEN_EXPIRED", c.request_id);
         }

@@ -53,21 +53,21 @@ pub fn signup[C, M](a: Auth[C], m: Mailer[M], raw_username: str, hold_id: str, r
         return err([bad]);
     }
     let hr = hash_with(a.hasher, password);
-    guard let pass_hash = hr else let e = err_of(hr) {
+    guard let pass_hash = hr else |e| {
         return err([hash_failure(e)]);
     }
     let cr = new_code();
-    guard let code = cr else let e = err_of(cr) {
+    guard let code = cr else |e| {
         return err([fail(Why.Unavailable, e)]);
     }
     let tr = new_token();
-    guard let token = tr else let e = err_of(tr) {
+    guard let token = tr else |e| {
         return err([fail(Why.Unavailable, e)]);
     }
     let make_id = a.new_id;
     let account_id = make_id();
     let pr = otp_payload(a.cfg.otp_secret, email, username, domain.purpose_verify_email(), code);
-    guard let payload = pr else let e = err_of(pr) {
+    guard let payload = pr else |e| {
         return err([fail(Why.Unavailable, e)]);
     }
     let create = a.store.create_signup;
@@ -84,7 +84,7 @@ pub fn signup[C, M](a: Auth[C], m: Mailer[M], raw_username: str, hold_id: str, r
         signup_ttl_seconds: a.cfg.signup_ttl_seconds,
         outbox_payload: payload
     });
-    guard let sent = made else let f = err_of(made) {
+    guard let sent = made else |f| {
         return err([from_store(f)]);
     }
     spawn deliver_now(a, m, sent.outbox_id);
@@ -104,7 +104,7 @@ fn pending_for[C](a: Auth[C], signup_token: str) -> result[Pending, Failed] {
     }
     let f = a.store.signup_account;
     let r = f(a.store.context, hash_token(signup_token));
-    guard let found = r else let sf = err_of(r) {
+    guard let found = r else |sf| {
         return err(from_store(sf));
     }
     guard let p = found else {
@@ -116,11 +116,11 @@ fn pending_for[C](a: Auth[C], signup_token: str) -> result[Pending, Failed] {
 fn queue_code[C, M](a: Auth[C], m: Mailer[M], account_id: str, email: str, username: str,
                     purpose: str) -> result[CodeSent, Failed] {
     let cr = new_code();
-    guard let code = cr else let e = err_of(cr) {
+    guard let code = cr else |e| {
         return err(fail(Why.Unavailable, e));
     }
     let pr = otp_payload(a.cfg.otp_secret, email, username, purpose, code);
-    guard let payload = pr else let e = err_of(pr) {
+    guard let payload = pr else |e| {
         return err(fail(Why.Unavailable, e));
     }
     let replace = a.store.replace_code;
@@ -134,7 +134,7 @@ fn queue_code[C, M](a: Auth[C], m: Mailer[M], account_id: str, email: str, usern
         cooldown_seconds: domain.resend_cooldown_seconds(),
         max_per_hour: domain.max_sends_per_hour()
     });
-    guard let sent = r else let f = err_of(r) {
+    guard let sent = r else |f| {
         return err(from_store(f));
     }
     spawn deliver_now(a, m, sent.outbox_id);
@@ -148,11 +148,11 @@ pub fn resend[C, M](a: Auth[C], m: Mailer[M], signup_token: str, raw_email: str,
     }
     if purpose == domain.purpose_verify_email() {
         let pr = pending_for(a, signup_token);
-        guard let p = pr else let f = err_of(pr) {
+        guard let p = pr else |f| {
             return err(f);
         }
         let qr = queue_code(a, m, p.account_id, p.email, p.username, purpose);
-        guard let sent = qr else let f = err_of(qr) {
+        guard let sent = qr else |f| {
             return err(f);
         }
         audit_event(a, p.account_id, "otp_sent", meta, "{\"purpose\":\"verify_email\"}");
@@ -174,7 +174,7 @@ fn start_reset[C, M](a: Auth[C], m: Mailer[M], raw_email: str, meta: Meta) -> Re
     }
     let find = a.store.find_login;
     let r = find(a.store.context, email);
-    guard let found = r else let f = err_of(r) {
+    guard let found = r else |f| {
         report(a, "password reset lookup failed: " + f.detail);
         return later;
     }
@@ -225,11 +225,11 @@ pub fn verify_signup[C](a: Auth[C], signup_token: str, raw_code: str, meta: Meta
         return err(fail_field(Why.OtpInvalid, "code", "must be 6 digits"));
     }
     let pr = pending_for(a, signup_token);
-    guard let p = pr else let f = err_of(pr) {
+    guard let p = pr else |f| {
         return err(f);
     }
     let tr = new_token();
-    guard let token = tr else let e = err_of(tr) {
+    guard let token = tr else |e| {
         return err(fail(Why.Unavailable, e));
     }
     let verify = a.store.verify_email;
@@ -241,7 +241,7 @@ pub fn verify_signup[C](a: Auth[C], signup_token: str, raw_code: str, meta: Meta
         },
         session: new_session(token, a.cfg.session_ttl_seconds, meta)
     });
-    guard let v = r else let f = err_of(r) {
+    guard let v = r else |f| {
         return err(from_store(f));
     }
     if v.check != CodeCheck.Matched {
@@ -270,11 +270,11 @@ pub fn reset_password[C](a: Auth[C], raw_email: str, raw_code: str, new_password
     let email = domain.normalize_email(raw_email);
     let find = a.store.find_login;
     let fr = find(a.store.context, email);
-    guard let found = fr else let f = err_of(fr) {
+    guard let found = fr else |f| {
         return err(from_store(f));
     }
     let hr = hash_with(a.hasher, new_password);
-    guard let pass_hash = hr else let e = err_of(hr) {
+    guard let pass_hash = hr else |e| {
         return err(hash_failure(e));
     }
     guard let row = found else {
@@ -291,7 +291,7 @@ pub fn reset_password[C](a: Auth[C], raw_email: str, raw_code: str, new_password
         password_algo: password_algo(),
         password_params: password_params()
     });
-    guard let done = r else let f = err_of(r) {
+    guard let done = r else |f| {
         return err(from_store(f));
     }
     if done.check != CodeCheck.Matched {

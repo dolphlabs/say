@@ -8,13 +8,13 @@ fn anchor() -> timez.Time {
 
 fn at(s: str) -> timez.Time {
     let r = timez.parse_rfc3339(s);
-    guard let t = r else let e = err_of(r) { panic(e); }
+    guard let t = r else |e| { panic(e); }
     return t;
 }
 
 fn lagos() -> timez.Zone {
     let r = timez.load_zone("Africa/Lagos");
-    guard let z = r else let e = err_of(r) { panic(e); }
+    guard let z = r else |e| { panic(e); }
     return z;
 }
 

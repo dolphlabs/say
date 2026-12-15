@@ -34,14 +34,14 @@ fn live() -> opt[Live] {
     m["REDIS_URL"] = rurl;
     let cfg = zokor.config_from_values(m);
     let opened = zokor.pg_from_config(cfg);
-    guard let pool = opened else let e = err_of(opened) { panic(e); }
+    guard let pool = opened else |e| { panic(e); }
     let ms = zokor.load_migrations("migrations", zokor.migration_limits());
-    guard let loaded = ms else let e = err_of(ms) { panic(e); }
+    guard let loaded = ms else |e| { panic(e); }
     let applied = zokor.migrate(pool, loaded, long_deadline());
-    guard let _n = applied else let e = err_of(applied) { panic(e); }
+    guard let _n = applied else |e| { panic(e); }
     prepare_ledger(pool);
     let rr = zokor.redis_from_config(cfg);
-    guard let cache = rr else let e = err_of(rr) { panic(e); }
+    guard let cache = rr else |e| { panic(e); }
     flush(cache);
     return some(Live { pool: pool, cache: some(cache) });
 }
@@ -51,10 +51,10 @@ fn live() -> opt[Live] {
 fn flush(pool: redis.Pool) {
     let d = until_of(time.mono() + 2000000000);
     let cr = redis.acquire(pool, d);
-    guard let conn = cr else let e = err_of(cr) { panic(e); }
+    guard let conn = cr else |e| { panic(e); }
     let r = redis.do(conn, [to_bytes("FLUSHDB")], d);
     redis.release(pool, conn);
-    guard let _ok = r else let e = err_of(r) { panic(e); }
+    guard let _ok = r else |e| { panic(e); }
 }
 
 fn uuid() -> str {
@@ -162,16 +162,16 @@ gc struct IntRow {
 
 fn count(pool: pg.Pool, sql: str, arg: str) -> int {
     let r: result[opt[IntRow], str] = zokor.query_one(pool, sql, [pg.arg_text(arg)], long_deadline());
-    guard let found = r else let e = err_of(r) { panic(e); }
+    guard let found = r else |e| { panic(e); }
     guard let row = found else { return -1; }
     return row.n;
 }
 
 fn sign_up(a: service.Auth[Store], i: Inbox, name: str, ip: str) -> service.SignupStarted {
     let hr = service.hold_username(a, name, ip);
-    guard let hold = hr else let f = err_of(hr) { panic("hold " + inspect(f.why)); }
+    guard let hold = hr else |f| { panic("hold " + inspect(f.why)); }
     let r = service.signup(a, mail(i), name, hold.hold_id, name + "@it.say", "correct horse", meta_from(ip));
-    guard let s = r else let fs = err_of(r) { panic("signup " + inspect(fs[0].why) + " " + fs[0].detail); }
+    guard let s = r else |fs| { panic("signup " + inspect(fs[0].why) + " " + fs[0].detail); }
     return s;
 }
 
@@ -185,7 +185,7 @@ fn test_should_run_the_password_path_to_exactly_one_thousand_sedis() {
     assert(c.available, inspect(c.reason));
     let s = sign_up(a, inbox, name, "10.9.0.1");
     let vr = service.verify_signup(a, s.signup_token, code_for(inbox, name + "@it.say"), meta_from("10.9.0.1"));
-    guard let v = vr else let f = err_of(vr) { panic("verify " + inspect(f.why) + " " + f.detail); }
+    guard let v = vr else |f| { panic("verify " + inspect(f.why) + " " + f.detail); }
     guard let grant = v.grant else { panic("no grant"); }
     assert(grant.amount == 1000 && grant.season_ordinal >= 1);
     let id = v.account.id;
@@ -279,7 +279,7 @@ gc struct IdRow2 {
 fn one_account(pool: pg.Pool, name: str) -> str {
     let r: result[opt[IdRow2], str] = zokor.query_one(pool, "select id::text as id from accounts where username = $1",
                                                       [pg.arg_text(name)], long_deadline());
-    guard let found = r else let e = err_of(r) { panic(e); }
+    guard let found = r else |e| { panic(e); }
     guard let row = found else { panic("no account " + name); }
     return row.id;
 }
@@ -305,7 +305,7 @@ fn test_should_lock_after_five_of_fifty_parallel_wrong_guesses() {
     let id = one_account(l.pool, name);
     assert(count(l.pool, "select attempts::bigint as n from otp_codes where account_id = $1 and consumed_at is null", id) == 5);
     let late = service.verify_signup(a, s.signup_token, code, meta_from("10.6.0.2"));
-    guard let _v = late else let f = err_of(late) {
+    guard let _v = late else |f| {
         assert(f.why == service.Why.OtpLocked, inspect(f.why));
         return;
     }
@@ -315,13 +315,13 @@ fn test_should_lock_after_five_of_fifty_parallel_wrong_guesses() {
 fn signed_in(a: service.Auth[Store], i: Inbox, name: str) -> str {
     let s = sign_up(a, i, name, "10.5.0.1");
     let vr = service.verify_signup(a, s.signup_token, code_for(i, name + "@it.say"), meta_from("10.5.0.1"));
-    guard let v = vr else let f = err_of(vr) { panic("verify " + inspect(f.why)); }
+    guard let v = vr else |f| { panic("verify " + inspect(f.why)); }
     return v.session_token;
 }
 
 fn session_of(a: service.Auth[Store], token: str) -> opt[service.Session] {
     let r = service.authenticate(a, token);
-    guard let found = r else let f = err_of(r) { panic("authenticate " + inspect(f.why) + " " + f.detail); }
+    guard let found = r else |f| { panic("authenticate " + inspect(f.why) + " " + f.detail); }
     return found;
 }
 
@@ -350,7 +350,7 @@ fn test_should_log_in_and_log_out_everywhere_else() {
     let name = "lo" + suffix();
     let first = signed_in(a, inbox, name);
     let lr = service.login(a, name + "@it.say", "correct horse", meta_from("10.4.0.1"));
-    guard let second = lr else let f = err_of(lr) { panic("login " + inspect(f.why)); }
+    guard let second = lr else |f| { panic("login " + inspect(f.why)); }
     guard let s = session_of(a, second.session_token) else { panic("second session"); }
     let n = service.logout_others(a, s, meta_from("10.4.0.1"));
     assert((n ?? 0) == 1, inspect(n));
@@ -373,7 +373,7 @@ fn test_should_reset_the_password_and_revoke_every_session() {
                            [pg.arg_text(email)], long_deadline());
     let _f = service.forgot_password(a, mail(inbox), email, meta_from("10.3.0.1"));
     let rr = service.reset_password(a, email, code_for(inbox, email), "brand new horse", meta_from("10.3.0.1"));
-    guard let revoked = rr else let f = err_of(rr) { panic("reset " + inspect(f.why)); }
+    guard let revoked = rr else |f| { panic("reset " + inspect(f.why)); }
     assert(revoked == 1, inspect(revoked));
     if let _x = session_of(a, token) { panic("session survived reset"); }
     let lr = service.login(a, email, "brand new horse", meta_from("10.3.0.1"));
@@ -387,10 +387,10 @@ fn test_should_answer_unverified_login_with_a_signup_token() {
     let name = "uv" + suffix();
     let _s = sign_up(a, inbox, name, "10.2.0.1");
     let lr = service.login(a, name + "@it.say", "correct horse", meta_from("10.2.0.1"));
-    guard let _x = lr else let f = err_of(lr) {
+    guard let _x = lr else |f| {
         assert(f.why == service.Why.EmailNotVerified, inspect(f.why));
         let pr = service.resend(a, mail(inbox), f.signup_token, "", "verify_email", meta_from("10.2.0.1"));
-        guard let _q = pr else let rf = err_of(pr) {
+        guard let _q = pr else |rf| {
             assert(rf.why == service.Why.RateLimited && rf.retry_after > 0, inspect(rf.why));
             return;
         }
@@ -417,7 +417,7 @@ fn test_should_keep_the_code_owed_while_the_provider_is_down() {
     assert(count(l.pool, "select count(*)::bigint as n from auth_outbox where payload->>'to' = $1", email) == 0,
            "delivered row still carries its payload");
     let vr = service.verify_signup(a, s.signup_token, code, meta_from("10.1.0.1"));
-    guard let _v = vr else let f = err_of(vr) { panic("verify after recovery " + inspect(f.why)); }
+    guard let _v = vr else |f| { panic("verify after recovery " + inspect(f.why)); }
 }
 
 fn test_should_rate_limit_through_redis() {
@@ -446,7 +446,7 @@ fn prepare_ledger(pool: pg.Pool) {
     guard let anchor = ar else { panic("anchor"); }
     let tick = st.tick;
     let r = tick(st.context, timez.now(), anchor);
-    guard let _rep = r else let e = err_of(r) { panic("season tick: " + e); }
+    guard let _rep = r else |e| { panic("season tick: " + e); }
     let none_args: [pg.Arg] = [];
     let d = until_of(time.mono() + 10000000000);
     let pr = pg.pool_query(pool,
@@ -457,7 +457,7 @@ fn prepare_ledger(pool: pg.Pool) {
         "insert into issuance_policies (amount, season_cap, status, proposed_by, approved_at) " +
         "select 1000, 1000000000000, 'APPROVED', id, now() from op",
         none_args, d);
-    guard let _p = pr else let e = err_of(pr) { panic("policy: " + e); }
+    guard let _p = pr else |e| { panic("policy: " + e); }
 }
 
 fn test_should_save_and_clear_a_signed_avatar_and_refuse_a_forged_one() {
@@ -468,19 +468,19 @@ fn test_should_save_and_clear_a_signed_avatar_and_refuse_a_forged_one() {
     let name = "av" + suffix();
     let s = sign_up(a, inbox, name, "10.7.0.1");
     let vr = service.verify_signup(a, s.signup_token, code_for(inbox, name + "@it.say"), meta_from("10.7.0.1"));
-    guard let v = vr else let f = err_of(vr) { panic("verify " + inspect(f.why)); }
+    guard let v = vr else |f| { panic("verify " + inspect(f.why)); }
     let id = v.account.id;
     let public_id = "say/avatars/" + id;
     let good = encoding.hex_encode(crypto.sha1(to_bytes("public_id=" + public_id + "&version=17secret")));
     let forged = service.set_avatar(a, id, public_id, "17", "0000000000000000000000000000000000000000");
     if let _u = forged { panic("forged upload accepted"); } else let e = err_of(forged) { assert(e == "AVATAR_INVALID", e); }
     let r = service.set_avatar(a, id, public_id, "17", good);
-    guard let url = r else let e = err_of(r) { panic(e); }
+    guard let url = r else |e| { panic(e); }
     let after = service.account_of(a, id);
     guard let acc = after else { panic("account"); }
     assert(inspect(acc.avatar_url) == inspect(some(url)), inspect(acc.avatar_url));
     let cleared = service.remove_avatar(a, id);
-    guard let _c = cleared else let e = err_of(cleared) { panic(e); }
+    guard let _c = cleared else |e| { panic(e); }
     let gone = service.account_of(a, id);
     guard let acc2 = gone else { panic("account"); }
     if let _u = acc2.avatar_url { panic("avatar not cleared"); }
@@ -496,7 +496,7 @@ fn test_should_fence_then_anonymise_a_deleted_account_and_keep_nothing_personal(
     let name = "dl" + suffix();
     let s = sign_up(a, inbox, name, "10.9.0.7");
     let vr = service.verify_signup(a, s.signup_token, code_for(inbox, name + "@it.say"), meta_from("10.9.0.7"));
-    guard let v = vr else let f = err_of(vr) { panic("verify " + inspect(f.why)); }
+    guard let v = vr else |f| { panic("verify " + inspect(f.why)); }
     let id = v.account.id;
     let token = v.session_token;
     let before = service.authenticate(a, token);
@@ -504,20 +504,20 @@ fn test_should_fence_then_anonymise_a_deleted_account_and_keep_nothing_personal(
     guard let _session = signed_in else { panic("a fresh session did not authenticate"); }
 
     let req = service.request_deletion(a, id);
-    guard let _r = req else let e = err_of(req) { panic(e); }
+    guard let _r = req else |e| { panic(e); }
     assert(count(l.pool, "select count(*)::bigint as n from accounts where id = $1 and status = 'DELETING'", id) == 1);
     assert(count(l.pool, "select count(*)::bigint as n from sessions where account_id = $1", id) == 0);
     let after = service.authenticate(a, token);
     guard let gone = after else { panic("authenticate failed"); }
     if let _still = gone { panic("a deleting account still authenticates"); }
     let pending = service.deleting_accounts(a, 500);
-    guard let ids = pending else let e = err_of(pending) { panic(e); }
+    guard let ids = pending else |e| { panic(e); }
     let listed = false;
     for x in ids { if x == id { listed = true; } }
     assert(listed);
 
     let fin = service.finish_deletion(a, id);
-    guard let finished = fin else let e = err_of(fin) { panic(e); }
+    guard let finished = fin else |e| { panic(e); }
     assert(finished);
     assert(count(l.pool, "select count(*)::bigint as n from accounts where id = $1 and status = 'DELETED' and email is null and username::text like 'deleted\\_%' and avatar_url is null", id) == 1);
     assert(count(l.pool, "select count(*)::bigint as n from password_credentials where account_id = $1", id) == 0);
@@ -525,6 +525,6 @@ fn test_should_fence_then_anonymise_a_deleted_account_and_keep_nothing_personal(
     assert(count(l.pool, "select count(*)::bigint as n from wallets where account_id = $1", id) == 1);
 
     let twice = service.finish_deletion(a, id);
-    guard let again = twice else let e = err_of(twice) { panic(e); }
+    guard let again = twice else |e| { panic(e); }
     assert(!again, "an already deleted account was anonymised twice");
 }

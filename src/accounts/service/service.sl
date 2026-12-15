@@ -138,7 +138,7 @@ pub fn hash_token(value: str) -> bytes {
 
 pub fn new_token() -> result[Token, str] {
     let r = crypto.rand(32);
-    guard let b = r else let e = err_of(r) {
+    guard let b = r else |e| {
         return err(e);
     }
     let v = encoding.base64url_encode(b);
@@ -147,7 +147,7 @@ pub fn new_token() -> result[Token, str] {
 
 fn new_hex_id(n: int) -> result[str, str] {
     let r = crypto.rand(n);
-    guard let b = r else let e = err_of(r) {
+    guard let b = r else |e| {
         return err(e);
     }
     return ok(encoding.hex_encode(b));
@@ -156,7 +156,7 @@ fn new_hex_id(n: int) -> result[str, str] {
 fn new_code() -> result[str, str] {
     for i in 0..8 {
         let r = crypto.rand(4);
-        guard let b = r else let e = err_of(r) {
+        guard let b = r else |e| {
             return err(e);
         }
         if let code = domain.code_from(b) {

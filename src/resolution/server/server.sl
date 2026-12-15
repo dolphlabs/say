@@ -81,7 +81,7 @@ fn get_queue_handler(c: zokor.Ctx[app.App]) -> http.Response {
     if !can_review(get_actor(c)) { return zokor.respond(c.errors, "FORBIDDEN", c.request_id); }
     let state_filter = c.query("state");
     let qr = res_svc.get_queue(c.state.resolution, state_filter);
-    guard let items = qr else let e = err_of(qr) {
+    guard let items = qr else |e| {
         return zokor.respond(c.errors, "UNAVAILABLE", c.request_id);
     }
 
@@ -104,7 +104,7 @@ fn get_resolution_detail_handler(c: zokor.Ctx[app.App]) -> http.Response {
     if !can_review(get_actor(c)) { return zokor.respond(c.errors, "FORBIDDEN", c.request_id); }
     let market_id = c.param("market_id");
     let dr = res_svc.get_resolution_detail(c.state.resolution, market_id);
-    guard let d = dr else let e = err_of(dr) {
+    guard let d = dr else |e| {
         if e == "NOT_FOUND" {
             return zokor.respond(c.errors, "NOT_FOUND", c.request_id);
         }
@@ -181,14 +181,14 @@ fn get_resolution_detail_handler(c: zokor.Ctx[app.App]) -> http.Response {
 fn post_evidence_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let market_id = c.param("market_id");
     let dr: result[AddEvidenceDto, http.Response] = zokor.dto(c);
-    guard let dto = dr else let err_resp = err_of(dr) { return err_resp; }
+    guard let dto = dr else |err_resp| { return err_resp; }
 
     let note = "";
     if let n = dto.note { note = n; }
 
     let actor = get_actor(c);
     let r = res_svc.add_evidence(c.state.resolution, market_id, dto.url, note, actor);
-    guard let ev_id = r else let e = err_of(r) {
+    guard let ev_id = r else |e| {
         if e == "FORBIDDEN" { return zokor.respond(c.errors, "FORBIDDEN", c.request_id); }
         return zokor.respond(c.errors, "BAD_REQUEST", c.request_id);
     }
@@ -200,7 +200,7 @@ fn post_refresh_evidence_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let market_id = c.param("market_id");
     let actor = get_actor(c);
     let r = res_svc.refresh_evidence(c.state.resolution, market_id, actor);
-    guard let _ok = r else let e = err_of(r) {
+    guard let _ok = r else |e| {
         if e == "FORBIDDEN" { return zokor.respond(c.errors, "FORBIDDEN", c.request_id); }
         return zokor.respond(c.errors, "BAD_REQUEST", c.request_id);
     }
@@ -210,11 +210,11 @@ fn post_refresh_evidence_handler(c: zokor.Ctx[app.App]) -> http.Response {
 fn post_propose_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let market_id = c.param("market_id");
     let dr: result[ProposeDto, http.Response] = zokor.dto(c);
-    guard let dto = dr else let err_resp = err_of(dr) { return err_resp; }
+    guard let dto = dr else |err_resp| { return err_resp; }
 
     let actor = get_actor(c);
     let r = res_svc.propose(c.state.resolution, market_id, dto.outcome, dto.reason, dto.evidence_ids, dto.version, actor);
-    guard let _ok = r else let e = err_of(r) {
+    guard let _ok = r else |e| {
         if e == "FORBIDDEN" { return zokor.respond(c.errors, "FORBIDDEN", c.request_id); }
         if e == "NO_EVIDENCE" { return zokor.respond(c.errors, "NO_EVIDENCE", c.request_id); }
         if e == "STALE_VERSION" { return zokor.respond(c.errors, "STALE_VERSION", c.request_id); }
@@ -226,11 +226,11 @@ fn post_propose_handler(c: zokor.Ctx[app.App]) -> http.Response {
 fn post_hold_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let market_id = c.param("market_id");
     let dr: result[HoldDto, http.Response] = zokor.dto(c);
-    guard let dto = dr else let err_resp = err_of(dr) { return err_resp; }
+    guard let dto = dr else |err_resp| { return err_resp; }
 
     let actor = get_actor(c);
     let r = res_svc.hold(c.state.resolution, market_id, dto.reason, dto.version, actor);
-    guard let _ok = r else let e = err_of(r) {
+    guard let _ok = r else |e| {
         if e == "FORBIDDEN" { return zokor.respond(c.errors, "FORBIDDEN", c.request_id); }
         if e == "STALE_VERSION" { return zokor.respond(c.errors, "STALE_VERSION", c.request_id); }
         return zokor.respond(c.errors, "BAD_REQUEST", c.request_id);
@@ -242,11 +242,11 @@ fn post_decide_dispute_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let market_id = c.param("market_id");
     let dispute_id = c.param("id");
     let dr: result[DecideDisputeDto, http.Response] = zokor.dto(c);
-    guard let dto = dr else let err_resp = err_of(dr) { return err_resp; }
+    guard let dto = dr else |err_resp| { return err_resp; }
 
     let actor = get_actor(c);
     let r = res_svc.decide_dispute(c.state.resolution, market_id, dispute_id, dto.decision, dto.note, actor);
-    guard let _ok = r else let e = err_of(r) {
+    guard let _ok = r else |e| {
         if e == "NOT_SUPER_ADMIN" { return zokor.respond(c.errors, "NOT_SUPER_ADMIN", c.request_id); }
         return zokor.respond(c.errors, "BAD_REQUEST", c.request_id);
     }
@@ -256,14 +256,14 @@ fn post_decide_dispute_handler(c: zokor.Ctx[app.App]) -> http.Response {
 fn post_finalize_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let market_id = c.param("market_id");
     let dr: result[FinalizeDto, http.Response] = zokor.dto(c);
-    guard let dto = dr else let err_resp = err_of(dr) { return err_resp; }
+    guard let dto = dr else |err_resp| { return err_resp; }
 
     let vr = "";
     if let v = dto.void_reason { vr = v; }
 
     let actor = get_actor(c);
     let r = res_svc.finalize(c.state.resolution, market_id, dto.outcome, vr, dto.reason, dto.version, actor);
-    guard let res = r else let e = err_of(r) {
+    guard let res = r else |e| {
         if e == "NOT_SUPER_ADMIN" { return zokor.respond(c.errors, "NOT_SUPER_ADMIN", c.request_id); }
         if strings.has_prefix(e, "WINDOW_OPEN") { return zokor.respond(c.errors, "WINDOW_OPEN", c.request_id); }
         if e == "PROPOSER_CANNOT_FINALIZE" { return zokor.respond(c.errors, "PROPOSER_CANNOT_FINALIZE", c.request_id); }
@@ -284,7 +284,7 @@ fn get_settlement_progress_handler(c: zokor.Ctx[app.App]) -> http.Response {
     if !can_review(get_actor(c)) { return zokor.respond(c.errors, "FORBIDDEN", c.request_id); }
     let market_id = c.param("market_id");
     let r = res_svc.get_settlement_progress(c.state.resolution, market_id);
-    guard let sp = r else let e = err_of(r) {
+    guard let sp = r else |e| {
         if e == "NOT_FOUND" { return zokor.respond(c.errors, "NOT_FOUND", c.request_id); }
         return zokor.respond(c.errors, "UNAVAILABLE", c.request_id);
     }
@@ -308,7 +308,7 @@ fn get_settlement_progress_handler(c: zokor.Ctx[app.App]) -> http.Response {
 fn get_public_resolution_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let market_id = c.param("market_id");
     let r = res_svc.get_public_resolution(c.state.resolution, market_id);
-    guard let pub_res = r else let e = err_of(r) {
+    guard let pub_res = r else |e| {
         return zokor.respond(c.errors, "NOT_FOUND", c.request_id);
     }
 
@@ -348,14 +348,14 @@ fn get_public_resolution_handler(c: zokor.Ctx[app.App]) -> http.Response {
 fn post_dispute_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let market_id = c.param("market_id");
     let dr: result[CreateDisputeDto, http.Response] = zokor.dto(c);
-    guard let dto = dr else let err_resp = err_of(dr) { return err_resp; }
+    guard let dto = dr else |err_resp| { return err_resp; }
 
     let link_url = "";
     if let lu = dto.link_url { link_url = lu; }
 
     let account_id = c.local("account_id");
     let r = res_svc.dispute(c.state.resolution, market_id, dto.reason, link_url, account_id);
-    guard let disp_id = r else let e = err_of(r) {
+    guard let disp_id = r else |e| {
         if strings.has_prefix(e, "INVALID_REASON_LENGTH") { return zokor.respond(c.errors, "INVALID_REASON_LENGTH", c.request_id); }
         if e == "ALREADY_DISPUTED" { return zokor.respond(c.errors, "ALREADY_DISPUTED", c.request_id); }
         if e == "NOT_ELIGIBLE_TO_DISPUTE" { return zokor.respond(c.errors, "NOT_ELIGIBLE_TO_DISPUTE", c.request_id); }

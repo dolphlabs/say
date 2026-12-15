@@ -23,7 +23,7 @@ fn test_should_time_out_a_send_to_an_unreachable_provider() {
     let t0 = time.mono();
     let r = send(e, EmailMessage { from: "a@say.test", to: ["b@say.test"], subject: "s", html: "", text: "", tags: [] });
     let took_ms = ((time.mono() - t0) as int) / 1000000;
-    guard let _ok = r else let msg = err_of(r) {
+    guard let _ok = r else |msg| {
         assert(took_ms < 2000, "took " + to_str(took_ms) + " ms");
         assert(strings.contains(msg, "timeout") || strings.contains(msg, "timed out"), msg);
         return;

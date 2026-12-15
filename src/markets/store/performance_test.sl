@@ -25,7 +25,7 @@ fn test_closing_1000_markets_in_five_seconds() {
         let end=i+8; if end>1000 { end=1000; }
         let tasks: [join[domain.Market]]=[];
         for index in i..end { push(tasks,spawn fixture_open(r,index)); }
-        for task in tasks { let joined=join_wait(task); guard let _m=joined else let e=err_of(joined) { panic(e); } }
+        for task in tasks { let joined=join_wait(task); guard let _m=joined else |e| { panic(e); } }
         i=end;
     }
     let port=on_postgres(r.store.pool,r.store.timeout,r.store.coordinator,r.store.zone);
@@ -35,7 +35,7 @@ fn test_closing_1000_markets_in_five_seconds() {
     while (time.mono()-origin)<5500000000 {
         let elapsed=((time.mono()-origin) as int)/1000000;
         let now=10000000+elapsed;
-        let dr=due(r.store,now); guard let rows=dr else let e=err_of(dr) { panic(e); }
+        let dr=due(r.store,now); guard let rows=dr else |e| { panic(e); }
         let earliest=0;
         for m in rows { if m.status=="OPEN" && (earliest==0 || m.close_at<earliest) { earliest=m.close_at; } }
         assert(service.advance_batch(s,rows,now),"close batch failed");

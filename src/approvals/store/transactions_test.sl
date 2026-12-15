@@ -8,7 +8,7 @@ fn test_app_role_cannot_rewrite_approval_facts() {
     if len(url)==0 { println("skip approval privilege integration test (TEST_APP_DATABASE_URL not set)"); return; }
     let values: map[str]str={}; values["DATABASE_URL"]=url;
     let opened=zokor.pg_from_config(zokor.config_from_values(values));
-    guard let pool=opened else let e=err_of(opened) { panic(e); }
+    guard let pool=opened else |e| { panic(e); }
     let args: [pg.Arg]=[];
     denied(pool,"update approval_requests set reason='rewritten' where false");
     denied(pool,"delete from approval_decisions where false");

@@ -124,7 +124,7 @@ pub fn verify_totp(secret: bytes, code: str, time_sec: int, last_step: int) -> r
 
 pub fn generate_totp_secret() -> result[bytes, str] {
     let r = crypto.rand(32);
-    guard let b = r else let e = err_of(r) {
+    guard let b = r else |e| {
         return err(e);
     }
     return ok(b);

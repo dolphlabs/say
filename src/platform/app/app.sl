@@ -85,7 +85,7 @@ pub gc struct App {
 // A failed CSPRNG must fail the request, never hand out a guessable id.
 pub fn new_uuid() -> str {
     let rb = crypto.rand(16);
-    guard let b = rb else let e = err_of(rb) {
+    guard let b = rb else |e| {
         panic("crypto.rand failed: " + e);
     }
     let h = encoding.hex_encode(b);
@@ -166,7 +166,7 @@ pub fn auth_config(s: config.Settings, dummy_hash: str) -> accounts.AuthConfig {
 fn wire(s: config.Settings, d: db.Db, c: cache.Cache, mail: email.Email) -> result[App, str] {
     let pool = d.pool;
     let hr = accounts.argon_hash(new_uuid());
-    guard let dummy = hr else let e = err_of(hr) {
+    guard let dummy = hr else |e| {
         return err("argon2id unavailable: " + e);
     }
     let st = accounts_store.new_store(pool, c.pool,
@@ -178,7 +178,7 @@ fn wire(s: config.Settings, d: db.Db, c: cache.Cache, mail: email.Email) -> resu
         },
         accounts_store.Timeouts { pg_ns: s.auth.pg_timeout_ns, redis_ns: s.auth.redis_timeout_ns, google_ns: s.auth.google_timeout_ns });
     let zr = timez.load_zone(s.timezone);
-    guard let zone = zr else let e = err_of(zr) {
+    guard let zone = zr else |e| {
         return err("time zone: " + e);
     }
     let lcfg = ledger.default_config(s.ledger.season_anchor, zone);
@@ -188,7 +188,7 @@ fn wire(s: config.Settings, d: db.Db, c: cache.Cache, mail: email.Email) -> resu
     let lst = ledger_store.new_postgres(pool, c.pool, s.auth.pg_timeout_ns, s.auth.redis_timeout_ns);
     let runtime_store = exchange_store.new_postgres(pool, s.auth.pg_timeout_ns);
     let reserved=db.reserved_pool(s.database_url,s.exchange.heartbeat_pool_size);
-    guard let heartbeat_db=reserved else let e=err_of(reserved) { return err("runtime heartbeat pool: "+e); }
+    guard let heartbeat_db=reserved else |e| { return err("runtime heartbeat pool: "+e); }
     let heartbeat_store=exchange_store.new_postgres(heartbeat_db.pool,s.auth.pg_timeout_ns);
     let ownership = exchange.new_ownership(exchange_store.ownership_store(runtime_store));
     let heartbeat_ownership = exchange.new_ownership(exchange_store.ownership_store(heartbeat_store));
@@ -200,7 +200,7 @@ fn wire(s: config.Settings, d: db.Db, c: cache.Cache, mail: email.Email) -> resu
     let recovery_store = exchange_store.recovery_store(runtime_store);
     let node_id = new_uuid();
     let node_registered = exchange.register_node(ownership, node_id, "say", s.exchange.lease_seconds);
-    guard let _registered = node_registered else let e = err_of(node_registered) {
+    guard let _registered = node_registered else |e| {
         return err("runtime node registration failed: " + e);
     }
     let hasher = accounts.new_hasher(s.auth.hash_workers, s.auth.hash_queue, accounts.argon_hash, accounts.argon_verify);
@@ -311,7 +311,7 @@ pub fn runtime_view(a: App, market_id: str) -> result[opt[exchange.BookView],str
         return ok(empty);
     }
     let decoded:result[exchange.BookView,str]=json.decode(payload);
-    guard let view=decoded else let e=err_of(decoded) { return err("runtime view decode: "+e); }
+    guard let view=decoded else |e| { return err("runtime view decode: "+e); }
     if view.health!="READY" || view.lease_until<=time.wall()/1000000 {
         let empty:opt[exchange.BookView]=none;
         return ok(empty);
@@ -321,15 +321,15 @@ pub fn runtime_view(a: App, market_id: str) -> result[opt[exchange.BookView],str
 
 pub fn exchange_policy(a: App, market_id: str) -> result[exchange.PolicyView,str] {
     let found=markets.get(a.markets,market_id,"");
-    guard let market=found else let e=err_of(found) { return err(e.code); }
+    guard let market=found else |e| { return err(e.code); }
     let policy=markets.policy(a.markets,market_id);
-    guard let value=policy else let e=err_of(policy) { return err(e.code); }
+    guard let value=policy else |e| { return err(e.code); }
     return ok(exchange.policy_view(value,market.status,a.settings.exchange.slippage_ticks));
 }
 
 pub fn public_market_exists(a: App, market_id: str) -> result[bool,str] {
     let snapshot=markets.snapshot(a.markets);
-    guard let data=snapshot else let e=err_of(snapshot) { return err(e.detail); }
+    guard let data=snapshot else |e| { return err(e.detail); }
     if let _market=markets.public_market(data,market_id) { return ok(true); }
     return ok(false);
 }
@@ -339,7 +339,7 @@ pub fn public_market_exists(a: App, market_id: str) -> result[bool,str] {
 pub fn get_portfolio_market_stats(a: App) -> result[map[str]portfolio_svc.MarketPriceStats, str] {
     let out: map[str]portfolio_svc.MarketPriceStats = {};
     let snap_res = markets.snapshot(a.markets);
-    guard let snap = snap_res else let f = err_of(snap_res) {
+    guard let snap = snap_res else |f| {
         return err("market snapshot: " + inspect(f));
     }
     for item in snap.stats {
@@ -390,7 +390,7 @@ pub fn current_season_end(a: App) -> result[opt[timez.Time], str] {
 
 pub fn market_roles(a: App, id: str) -> result[[str], str] {
     let r = accounts.roles_of(a.accounts,id);
-    guard let roles = r else let f = err_of(r) { return err(f.detail); }
+    guard let roles = r else |f| { return err(f.detail); }
     return ok(roles);
 }
 
@@ -409,7 +409,7 @@ pub fn authenticate(a: App, token: str) -> result[opt[Caller], str] {
         if let d = a.db {
             let h = encoding.hex_encode(crypto.sha256(to_bytes(token)));
             let lk = db.lookup_bot_key(d, h, until_of(time.mono() + 2000000000));
-            guard let found_opt = lk else let e = err_of(lk) {
+            guard let found_opt = lk else |e| {
                 return err(e);
             }
             if let key = found_opt {
@@ -419,7 +419,7 @@ pub fn authenticate(a: App, token: str) -> result[opt[Caller], str] {
         return ok(none_caller);
     }
     let r = accounts.authenticate(a.accounts, token);
-    guard let found = r else let f = err_of(r) {
+    guard let found = r else |f| {
         return err(f.detail);
     }
     guard let s = found else {
@@ -441,7 +441,7 @@ fn drain_problems(a: App) -> int {
 
 pub fn has_role(a: App, account_id: str, role: str) -> result[bool, str] {
     let r = accounts.roles_of(a.accounts, account_id);
-    guard let roles = r else let f = err_of(r) {
+    guard let roles = r else |f| {
         return err(f.detail);
     }
     for have in roles {
@@ -467,7 +467,7 @@ fn bot_open_markets(x: ExchangeBotOrders, account_id: str) -> result[[str], str]
 
 fn bot_cancel_all(x: ExchangeBotOrders, market_id: str, account_id: str) -> result[bool, str] {
     let r = exchange.enqueue_cancel_all(x.queue, market_id, account_id, new_uuid());
-    guard let _receipt = r else let e = err_of(r) {
+    guard let _receipt = r else |e| {
         return err(e);
     }
     return ok(true);
@@ -608,7 +608,7 @@ fn run_closing_soon_scheduler(a: App) -> int {
     while true {
         time.sleep(30000000000);
         let r = notifications_svc.poll_closing_soon(a.notifications);
-        guard let _n = r else let e = err_of(r) {
+        guard let _n = r else |e| {
             a.settings.server.logger.error("notifications", e);
             continue;
         }
@@ -622,7 +622,7 @@ fn run_funding_worker(a: App) -> int {
     while true {
         time.sleep(10000000000);
         let r = treasury.apply_funding(a.treasury);
-        guard let report = r else let e = err_of(r) {
+        guard let report = r else |e| {
             a.settings.server.logger.error("treasury", "funding round failed: " + e);
             continue;
         }
@@ -640,13 +640,13 @@ fn run_deletion_worker(a: App) -> int {
     while true {
         time.sleep(15000000000);
         let r = accounts.deleting_accounts(a.accounts, 50);
-        guard let ids = r else let e = err_of(r) {
+        guard let ids = r else |e| {
             a.settings.server.logger.error("accounts", "listing deletions failed: " + e);
             continue;
         }
         for id in ids {
             let open = exchange.read_open_markets(a.exchange_reads, id);
-            guard let markets_open = open else let e = err_of(open) {
+            guard let markets_open = open else |e| {
                 a.settings.server.logger.error("accounts", "deletion " + id + ": reading orders failed: " + e);
                 continue;
             }
@@ -688,7 +688,7 @@ fn run_notice_email_worker(a: App) -> int {
     while true {
         time.sleep(5000000000);
         let r = notifications_svc.deliver_emails(a.notifications, a.notice_sender, (time.wall() / 1000000000) as int);
-        guard let report = r else let e = err_of(r) {
+        guard let report = r else |e| {
             a.settings.server.logger.error("notifications", "email claim failed: " + e);
             continue;
         }
@@ -758,7 +758,7 @@ fn run_snapshot_writer(a: App) -> int {
 
 fn queue_snapshot(a: App, actor: exchange.Actor[exchange_store.Postgres]) -> bool {
     let captured=exchange.snapshot_write(actor);
-    guard let snapshot=captured else let e=err_of(captured) {
+    guard let snapshot=captured else |e| {
         a.settings.server.logger.warn("exchange","snapshot capture failed for "+actor.book.policy.market_id+": "+e);
         metrics.add(a.metrics,"exchange_snapshot_capture_failures_total",1);
         return false;

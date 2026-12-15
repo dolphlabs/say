@@ -70,7 +70,7 @@ pub fn query_events(s: PostgresAuditStore, f: domain.AuditFilter) -> result[doma
         pg.arg_int(f.to_ms),
         pg.arg_int(limit_n + 1)
     ], au_dl());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
 
     let items: [domain.AuditEvent] = [];
     let next_cursor = "";
@@ -112,14 +112,14 @@ pub fn create_export(s: PostgresAuditStore, requester_id: str, filters_json: str
         "values($1::uuid, $2::jsonb, 'READY', $3, now(), now() + interval '2 hours') " +
         "returning id::text as id";
     let r: result[[AuditIdRow], str] = zokor.query_all(s.conn, q, [pg.arg_text(requester_id), pg.arg_text(filters_json), pg.arg_text(csv_data)], au_dl());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     return ok(rows[0].id);
 }
 
 pub fn load_export(s: PostgresAuditStore, export_id: str) -> result[opt[str], str] {
     let q = "select csv_content from audit_exports where id = $1::uuid and expires_at > now() and status = 'READY'";
     let r: result[[CsvContentRow], str] = zokor.query_all(s.conn, q, [pg.arg_text(export_id)], au_dl());
-    guard let rows = r else let e = err_of(r) { return err(e); }
+    guard let rows = r else |e| { return err(e); }
     if len(rows) == 0 {
         let none_val: opt[str] = none;
         return ok(none_val);

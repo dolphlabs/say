@@ -158,7 +158,7 @@ pub fn ensure_resolution_initialized(s: PostgresResolutionStore, market_id: str)
         "values ($1::uuid, 'COLLECTING', 1, 'Collecting results') " +
         "on conflict (market_id) do nothing",
         [pg.arg_text(market_id)], d);
-    guard let _ok = r else let e = err_of(r) { return err(e); }
+    guard let _ok = r else |e| { return err(e); }
     return ok(true);
 }
 
@@ -180,7 +180,7 @@ pub fn query_queue(s: PostgresResolutionStore, state_filter: str) -> result[[ser
               "order by m.close_at desc limit 100";
 
     let qr: result[[QueueSqlRow], str] = zokor.query_all(s.pool, sql, args, d);
-    guard let rows = qr else let e = err_of(qr) { return err(e); }
+    guard let rows = qr else |e| { return err(e); }
 
     let items: [service.QueueItem] = [];
     for row in rows {
@@ -221,7 +221,7 @@ pub fn get_resolution_record(s: PostgresResolutionStore, market_id: str) -> resu
         "current_proposal_id::text, final_decision_id::text, dispute_until::text, stage_label, updated_at::text " +
         "from market_resolutions where market_id = $1::uuid",
         [pg.arg_text(market_id)], d);
-    guard let rows = qr else let e = err_of(qr) { return err(e); }
+    guard let rows = qr else |e| { return err(e); }
     if len(rows) == 0 {
         return ok(domain.ResolutionRecord {
             market_id: market_id,
@@ -271,7 +271,7 @@ pub fn query_evidence(s: PostgresResolutionStore, market_id: str) -> result[[dom
         "content_type, snapshot_ref, sha256, finding, verdict, collected_by " +
         "from resolution_evidence where market_id = $1::uuid order by retrieved_at desc",
         [pg.arg_text(market_id)], d);
-    guard let rows = qr else let e = err_of(qr) { return err(e); }
+    guard let rows = qr else |e| { return err(e); }
     let list: [domain.ResolutionEvidence] = [];
     for r in rows {
         let ret_at = timez.now();
@@ -310,7 +310,7 @@ pub fn insert_evidence(
         "values ($1::uuid, $2, $3, $4, $5, $6, $7) returning id::text as val",
         [pg.arg_text(market_id), pg.arg_text(source_id), pg.arg_text(url),
          pg.arg_text(sha256), pg.arg_text(finding), pg.arg_text(verdict), pg.arg_text(collected_by)], d);
-    guard let rows = ir else let e = err_of(ir) { return err(e); }
+    guard let rows = ir else |e| { return err(e); }
     let ev_id = rows[0].val;
 
     let cr: result[[CountRow], str] = zokor.query_all(s.pool,
@@ -335,7 +335,7 @@ pub fn query_disputes(s: PostgresResolutionStore, market_id: str) -> result[[dom
         "reason, link_url, decision, decision_note, decided_by::text, decided_at::text, created_at::text " +
         "from resolution_disputes where market_id = $1::uuid order by created_at asc",
         [pg.arg_text(market_id)], d);
-    guard let rows = qr else let e = err_of(qr) { return err(e); }
+    guard let rows = qr else |e| { return err(e); }
     let list: [domain.ResolutionDispute] = [];
     for r in rows {
         let dec = "";
@@ -374,7 +374,7 @@ pub fn query_proposals(s: PostgresResolutionStore, market_id: str) -> result[[do
         "array_to_string(evidence_ids, ',') as evidence_ids, proposed_at::text, dispute_until::text " +
         "from resolution_proposals where market_id = $1::uuid order by proposed_at desc",
         [pg.arg_text(market_id)], d);
-    guard let rows = qr else let e = err_of(qr) { return err(e); }
+    guard let rows = qr else |e| { return err(e); }
     let list: [domain.ResolutionProposal] = [];
     for r in rows {
         let p_at = timez.now();
@@ -408,7 +408,7 @@ pub fn query_decision(s: PostgresResolutionStore, market_id: str) -> result[opt[
         "proposer_id::text, finalizer_id::text, proposal_id::text, decided_at::text " +
         "from resolution_decisions where market_id = $1::uuid",
         [pg.arg_text(market_id)], d);
-    guard let rows = qr else let e = err_of(qr) { return err(e); }
+    guard let rows = qr else |e| { return err(e); }
     if len(rows) == 0 {
         return ok(none);
     }
@@ -444,7 +444,7 @@ pub fn get_market_info(s: PostgresResolutionStore, market_id: str) -> result[ser
         "coalesce(m.rules->>'yes_if', '') as yes_if, coalesce(m.rules->>'no_if', '') as no_if " +
         "from markets m where m.id = $1::uuid",
         [pg.arg_text(market_id)], d);
-    guard let rows = qr else let e = err_of(qr) { return err(e); }
+    guard let rows = qr else |e| { return err(e); }
     if len(rows) == 0 { return err("NOT_FOUND"); }
     return ok(rows[0]);
 }
@@ -454,7 +454,7 @@ pub fn check_dispute_eligibility(s: PostgresResolutionStore, market_id: str, acc
     let dr: result[[CountRow], str] = zokor.query_all(s.pool,
         "select count(*)::bigint as n from resolution_disputes where market_id = $1::uuid and account_id = $2::uuid",
         [pg.arg_text(market_id), pg.arg_text(account_id)], d);
-    guard let d_rows = dr else let e = err_of(dr) { return err(e); }
+    guard let d_rows = dr else |e| { return err(e); }
     if d_rows[0].n > 0 {
         return err("ALREADY_DISPUTED");
     }
@@ -463,7 +463,7 @@ pub fn check_dispute_eligibility(s: PostgresResolutionStore, market_id: str, acc
         "select account_id::text, outcome, qty::int, cost_basis::int, fees_paid::int, realized_pnl::int " +
         "from positions where market_id = $1::uuid and account_id = $2::uuid",
         [pg.arg_text(market_id), pg.arg_text(account_id)], d);
-    guard let p_rows = pr else let e = err_of(pr) { return err(e); }
+    guard let p_rows = pr else |e| { return err(e); }
 
     if len(p_rows) > 0 {
         let p = p_rows[0];
@@ -477,7 +477,7 @@ pub fn check_dispute_eligibility(s: PostgresResolutionStore, market_id: str, acc
         "select count(*)::bigint as n from fills where market_id = $1::uuid and " +
         "(buyer_account_id = $2::uuid or seller_account_id = $2::uuid)",
         [pg.arg_text(market_id), pg.arg_text(account_id)], d);
-    guard let f_rows = fr else let e = err_of(fr) { return err(e); }
+    guard let f_rows = fr else |e| { return err(e); }
     if f_rows[0].n > 0 {
         return ok("held shares via market fills");
     }
@@ -500,7 +500,7 @@ pub fn insert_dispute(
         "values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6) returning id::text as val",
         [pg.arg_text(market_id), pg.arg_text(account_id), pg.arg_text(proposal_id),
          pg.arg_text(holdings_proof), pg.arg_text(reason), pg.arg_text(link_url)], d);
-    guard let rows = ir else let e = err_of(ir) { return err(e); }
+    guard let rows = ir else |e| { return err(e); }
     let dispute_id = rows[0].val;
 
     let payload = zokor.jobj()
@@ -530,7 +530,7 @@ pub fn update_dispute_decision(
         "where id = $4::uuid and market_id = $5::uuid",
         [pg.arg_text(decision), pg.arg_text(note), pg.arg_text(decided_by),
          pg.arg_text(dispute_id), pg.arg_text(market_id)], d);
-    guard let _ok = ur else let e = err_of(ur) { return err(e); }
+    guard let _ok = ur else |e| { return err(e); }
     return ok(true);
 }
 
@@ -548,7 +548,7 @@ pub fn insert_proposal(
     let vr: result[[CountRow], str] = zokor.query_all(s.pool,
         "select count(*)::bigint as n from market_resolutions where market_id = $1::uuid and version = $2",
         [pg.arg_text(market_id), pg.arg_int(expected_version)], d);
-    guard let v_rows = vr else let e = err_of(vr) { return err(e); }
+    guard let v_rows = vr else |e| { return err(e); }
     if v_rows[0].n == 0 {
         return err("STALE_VERSION");
     }
@@ -560,7 +560,7 @@ pub fn insert_proposal(
         "array_to_string(evidence_ids, ',') as evidence_ids, proposed_at::text, dispute_until::text",
         [pg.arg_text(market_id), pg.arg_text(proposer_id), pg.arg_text(outcome),
          pg.arg_text(reason), pg.arg_text(ledger_store.text_array(evidence_ids))], d);
-    guard let p_rows = ir else let e = err_of(ir) { return err(e); }
+    guard let p_rows = ir else |e| { return err(e); }
     let row = p_rows[0];
 
     let stage = domain.note_proposed(outcome, 30);
@@ -570,7 +570,7 @@ pub fn insert_proposal(
         "where market_id = $4::uuid and version = $5",
         [pg.arg_text(row.id), pg.arg_text(row.dispute_until), pg.arg_text(stage),
          pg.arg_text(market_id), pg.arg_int(expected_version)], d);
-    guard let _ok = ur else let e = err_of(ur) { return err(e); }
+    guard let _ok = ur else |e| { return err(e); }
 
     let _um = pg.pool_query(s.pool,
         "update markets set status_note = $1, status = 'RESOLUTION_PENDING' where id = $2::uuid",
@@ -616,7 +616,7 @@ pub fn hold_resolution(
         "version = version + 1, updated_at = now() " +
         "where market_id = $3::uuid and version = $4",
         [pg.arg_text(reason), pg.arg_text(stage), pg.arg_text(market_id), pg.arg_int(expected_version)], d);
-    guard let _ok = ur else let e = err_of(ur) { return err(e); }
+    guard let _ok = ur else |e| { return err(e); }
 
     let _um = pg.pool_query(s.pool,
         "update markets set status_note = $1 where id = $2::uuid",
@@ -642,7 +642,7 @@ pub fn insert_decision_and_resolve(
     let vr: result[[CountRow], str] = zokor.query_all(s.pool,
         "select count(*)::bigint as n from market_resolutions where market_id = $1::uuid and version = $2",
         [pg.arg_text(market_id), pg.arg_int(expected_version)], d);
-    guard let v_rows = vr else let e = err_of(vr) { return err(e); }
+    guard let v_rows = vr else |e| { return err(e); }
     if v_rows[0].n == 0 {
         return err("STALE_VERSION");
     }
@@ -662,7 +662,7 @@ pub fn insert_decision_and_resolve(
               "values ($1::uuid, $2::uuid, $3, nullif($4, ''), $5, nullif($6, '')::uuid, $7::uuid, nullif($8, '')::uuid) " +
               "returning id::text as val";
     let ir: result[[StringRow], str] = zokor.query_all(s.pool, sql, args, d);
-    guard let rows = ir else let e = err_of(ir) { return err(e); }
+    guard let rows = ir else |e| { return err(e); }
     let decision_id = rows[0].val;
 
     let market_status = "RESOLVED";
@@ -706,7 +706,7 @@ pub fn query_positions(s: PostgresResolutionStore, market_id: str) -> result[[do
         "select account_id::text, outcome, qty::int, cost_basis::int, fees_paid::int, realized_pnl::int " +
         "from positions where market_id = $1::uuid and qty > 0 order by account_id, outcome",
         [pg.arg_text(market_id)], d);
-    guard let rows = qr else let e = err_of(qr) { return err(e); }
+    guard let rows = qr else |e| { return err(e); }
     let list: [domain.AccountPositionSnapshot] = [];
     for r in rows {
         push(list, domain.AccountPositionSnapshot {
@@ -727,7 +727,7 @@ pub fn query_fee_orders(s: PostgresResolutionStore, market_id: str) -> result[[d
         "select id::text as order_id, account_id::text, fee_units::int as fee_amount " +
         "from orders where market_id = $1::uuid and fee_units > 0",
         [pg.arg_text(market_id)], d);
-    guard let rows = qr else let e = err_of(qr) { return err(e); }
+    guard let rows = qr else |e| { return err(e); }
     let list: [domain.OrderFeeRefundItem] = [];
     for r in rows {
         push(list, domain.OrderFeeRefundItem {
@@ -747,7 +747,7 @@ pub fn query_settlement_job(s: PostgresResolutionStore, market_id: str) -> resul
         "collateral_released::int, treasury_delta::int, shortfall::int, error_message, " +
         "started_at::text, finished_at::text from settlement_jobs where market_id = $1::uuid",
         [pg.arg_text(market_id)], d);
-    guard let rows = qr else let e = err_of(qr) { return err(e); }
+    guard let rows = qr else |e| { return err(e); }
     if len(rows) == 0 { return err("NOT_FOUND"); }
     let r = rows[0];
     let err_msg = "";
@@ -783,7 +783,7 @@ pub fn get_market_collateral_balance(s: PostgresResolutionStore, market_id: str)
     let qr: result[[CountRow], str] = zokor.query_all(s.pool,
         "select coalesce(sum(delta), 0)::bigint as n from ledger_entries e join wallets w on w.id = e.wallet_id where w.owner_id = 'system:collateral:' || $1 and w.asset_key = 'SEDI'",
         [pg.arg_text(market_id)], d);
-    guard let rows = qr else let e = err_of(qr) { return err(e); }
+    guard let rows = qr else |e| { return err(e); }
     return ok(rows[0].n);
 }
 
@@ -795,20 +795,20 @@ pub fn execute_settlement_batch(
     let d = pg_deadline();
 
     let jr = query_settlement_job(s, market_id);
-    guard let job = jr else let e = err_of(jr) { return err(e); }
+    guard let job = jr else |e| { return err(e); }
     if job.done { return ok(true); }
 
     let dr = query_decision(s, market_id);
-    guard let m_dec = dr else let e = err_of(dr) { return err(e); }
+    guard let m_dec = dr else |e| { return err(e); }
     guard let decision = m_dec else { return err("NO_DECISION"); }
 
     let mr = get_market_info(s, market_id);
-    guard let mkt = mr else let e = err_of(mr) { return err(e); }
+    guard let mkt = mr else |e| { return err(e); }
 
     let hr: result[[CountRow], str] = zokor.query_all(s.pool,
         "select count(*)::bigint as n from holds where market_id = $1::uuid and status = 'open'",
         [pg.arg_text(market_id)], d);
-    guard let h_rows = hr else let e = err_of(hr) { return err(e); }
+    guard let h_rows = hr else |e| { return err(e); }
     if h_rows[0].n > 0 {
         let _u = pg.pool_query(s.pool, "update settlement_jobs set state = 'WAITING_CLOSE' where market_id = $1::uuid", [pg.arg_text(market_id)], d);
         return ok(false);
@@ -817,7 +817,7 @@ pub fn execute_settlement_batch(
     let or: result[[CountRow], str] = zokor.query_all(s.pool,
         "select count(*)::bigint as n from orders where market_id = $1::uuid and status in ('OPEN', 'PENDING')",
         [pg.arg_text(market_id)], d);
-    guard let o_rows = or else let e = err_of(or) { return err(e); }
+    guard let o_rows = or else |e| { return err(e); }
     if o_rows[0].n > 0 {
         let _u = pg.pool_query(s.pool, "update settlement_jobs set state = 'WAITING_CLOSE' where market_id = $1::uuid", [pg.arg_text(market_id)], d);
         return ok(false);
@@ -831,7 +831,7 @@ pub fn execute_settlement_batch(
         "from positions where market_id = $1::uuid and qty > 0 " +
         "order by account_id, outcome limit $2 offset $3",
         [pg.arg_text(market_id), pg.arg_int(batch_size), pg.arg_int(job.cursor)], d);
-    guard let p_rows = pr else let e = err_of(pr) { return err(e); }
+    guard let p_rows = pr else |e| { return err(e); }
 
     let positions: [domain.AccountPositionSnapshot] = [];
     for r in p_rows {
@@ -846,7 +846,7 @@ pub fn execute_settlement_batch(
     }
 
     let cr = pg.acquire(s.pool, d);
-    guard let conn = cr else let e = err_of(cr) { return err(e); }
+    guard let conn = cr else |e| { return err(e); }
     let _beg = pg.query(conn, "BEGIN", [], d);
 
     if decision.outcome == domain.outcome_void() {
@@ -857,7 +857,7 @@ pub fn execute_settlement_batch(
         let batch = service.build_void_journal(market_id, decision.id, decision.season_id, positions, fee_orders);
         if len(batch.transactions) > 0 {
             let pr2 = ledger_store.post_many_encoded(conn, batch.transactions, d);
-            guard let _posted = pr2 else let e = err_of(pr2) {
+            guard let _posted = pr2 else |e| {
                 let _rb = pg.query(conn, "ROLLBACK", [], d);
                 pg.release(s.pool, conn);
                 return err(e);
@@ -879,7 +879,7 @@ pub fn execute_settlement_batch(
         let batch = service.build_yes_no_journal(market_id, decision.id, decision.season_id, decision.outcome, mkt.redemption_units, positions);
         if len(batch.transactions) > 0 {
             let pr2 = ledger_store.post_many_encoded(conn, batch.transactions, d);
-            guard let _posted = pr2 else let e = err_of(pr2) {
+            guard let _posted = pr2 else |e| {
                 let _rb = pg.query(conn, "ROLLBACK", [], d);
                 pg.release(s.pool, conn);
                 return err(e);
@@ -1020,7 +1020,7 @@ pub fn tick_watchers(s: PostgresResolutionStore) -> result[[str], str] {
     let jr: result[[StringRow], str] = zokor.query_all(s.pool,
         "select market_id::text as val from settlement_jobs where done = false and state in ('PREPARING', 'RUNNING') limit 4",
         none_args, d);
-    guard let rows = jr else let e = err_of(jr) { return err(e); }
+    guard let rows = jr else |e| { return err(e); }
     let market_ids: [str] = [];
     for r in rows {
         push(market_ids, r.val);

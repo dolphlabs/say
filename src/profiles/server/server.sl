@@ -67,7 +67,7 @@ fn get_user_profile_handler(c: zokor.Ctx[app.App]) -> http.Response {
     let base_url = c.state.settings.auth.app_url;
 
     let res = profile_svc.get_profile(c.state.profiles, username, base_url, now_ms);
-    guard let outcome = res else let e = err_of(res) {
+    guard let outcome = res else |e| {
         c.state.settings.server.logger.warn("profiles", "get_profile: " + e);
         return zokor.respond(c.errors, "profiles.unavailable", c.request_id);
     }

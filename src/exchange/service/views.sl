@@ -15,7 +15,7 @@ pub fn ready_views[C](store: BookViewStore[C], after_market_id: str, limit: int)
     }
     let load=store.ready_views;
     let loaded=load(store.context,after_market_id,limit);
-    guard let views=loaded else let e=err_of(loaded) { return err(e); }
+    guard let views=loaded else |e| { return err(e); }
     let previous=after_market_id;
     for view in views {
         if !core.canonical_uuid(view.market_id,scratch.data) ||
