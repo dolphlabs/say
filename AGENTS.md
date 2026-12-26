@@ -59,19 +59,12 @@ logic (book, matching, ledger rules) lives in that feature's `domain/`.
   a store's own error is logged, never sent to a client.
 - Every package has a `*_test.sl` beside it. Fakes live in `*_test.sl`
   files, so they never ship.
-- Comments say why, not what.
+- DTOs are `zokor.dto` structs.
+- Comments: only when necessary, and then why, not what. Put other
+  reasoning in the reply or the commit message.
 
-## Precedence over the global AGENTS.md
+## Ending a task
 
-This file overrides `~/AGENTS.md` wherever they differ:
-
-- Stack: slang + zokor. The global TypeScript/NestJS and Go/Fiber sections
-  do not apply; the slang/zokor docs and the rules above do (typed
-  failures are registered error codes, DTOs are `zokor.dto` structs,
-  layering is `server -> service -> domain` with `store` adapters).
-- Comments: only when necessary, and then why, not what. This beats the
-  global "comment non-obvious decisions"; put that reasoning in the reply
-  or the commit message instead.
-- Git section: end a reply with the global `## Git` section (commit
-  messages, PR title, PR description) only when that turn changed files.
-  Read-only turns (exploring, answering questions) leave it out.
+End a reply with a `## Git` section (commit messages, PR title, PR
+description) only when that turn changed files. Read-only turns (exploring,
+answering questions) leave it out.
